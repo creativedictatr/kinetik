@@ -19,7 +19,7 @@ Every reveal effect (`split`, `stagger`, `scramble`, `count`, `draw`) gets the c
 
 - Modes: `rise` (words slide up out of a mask), `blur` (words sharpen in), `chars` (letters rise one by one; best for one or two short words).
 - Inline markup inside the heading (`em`, `strong`, `br`) is preserved. Do not put a link inside a split heading: its words would be `aria-hidden` and the link would lose its accessible name. Keep links outside.
-- The element gets `aria-label` with its full text; the generated `<kx-w>`/`<kx-u>` pieces are `aria-hidden`.
+- The full text goes into a visually hidden `<kx-sr>` twin; the generated `<kx-w>`/`<kx-u>` pieces are `aria-hidden`. A host `aria-label` on a heading is kept and no twin is added.
 - After the last word lands the class `kx-done` is added and the mask is lifted, so `text-shadow` and descenders are not clipped.
 - Do not split very long paragraphs: one heading or one short line per element.
 
@@ -101,7 +101,7 @@ Translates the element by `scroll offset × speed`. Positive values move it slow
 </div>
 ```
 
-The first child is the track; it is cloned (`data-kx-copies`, default 2) and the clones are `aria-hidden`. The container gets an `aria-label` with the track text. Scrolling the page speeds it up briefly. Make the track at least as wide as the container, or raise `copies`.
+The first child is the track; it is cloned (`data-kx-copies`, default 2) and the clones are `aria-hidden`. The track and clones are `aria-hidden`; a `<kx-sr>` twin reads the items once as a list. It pauses on hover and focus, and a pause button is added (`data-kx-controls="off"` removes it when the page has its own `data-kx-pause` control). Scrolling the page speeds it up briefly. Make the track at least as wide as the container, or raise `copies`.
 
 ## progress
 
@@ -130,5 +130,6 @@ Writes page scroll progress (0 to 1) to `--kx-p` on the element. Style it howeve
 Kinetik.init(rootElement)   // set up data-kx elements inside root (default: document); safe to call again
 Kinetik.reveal(element)     // force a reveal effect to its final state now
 Kinetik.destroy()           // remove observers, listeners and the animation loop
-Kinetik.version             // "1.0.0"
+Kinetik.pause()             // stops marquees and CSS loops; Kinetik.play() resumes
+Kinetik.version             // "1.1.0"
 ```

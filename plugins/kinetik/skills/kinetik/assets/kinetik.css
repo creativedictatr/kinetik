@@ -8,6 +8,9 @@
   --kx-dur: 900ms;
 }
 
+/* screen-reader twin: the real text, read once; the animated copy is aria-hidden */
+.kx-sr { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+
 /* split ------------------------------------------------------------------ */
 [data-kx="split"] .kx-w { display: inline-block; margin: 0; line-height: inherit; overflow: hidden; vertical-align: top; padding-bottom: .08em; margin-bottom: -.08em; }
 [data-kx="split"].kx-done .kx-w { overflow: visible; }
@@ -43,8 +46,14 @@ html.kx-js:not(.kx-reduced) [data-kx="draw"]:not(.kx-in) .kx-stroke { stroke-das
 [data-kx="spotlight"].kx-lit::before { opacity: 1; }
 
 /* marquee ---------------------------------------------------------------- */
-[data-kx="marquee"] { display: flex; overflow: hidden; white-space: nowrap; }
-[data-kx="marquee"] > * { flex: none; transform: translate3d(var(--kx-x, 0px), 0, 0); will-change: transform; }
+[data-kx="marquee"] { position: relative; display: flex; overflow: hidden; white-space: nowrap; }
+[data-kx="marquee"] > :not(.kx-sr):not(.kx-pause) { flex: none; transform: translate3d(var(--kx-x, 0px), 0, 0); will-change: transform; }
+.kx-pause { position: absolute; right: 8px; top: 50%; translate: 0 -50%; z-index: 1; width: 32px; height: 32px; border: 1px solid currentColor; border-radius: 50%; background: Canvas; color: CanvasText; font: 600 12px/1 system-ui, sans-serif; cursor: pointer; opacity: .55; transition: opacity .2s; }
+.kx-pause:hover, .kx-pause:focus-visible { opacity: 1; }
+html.kx-reduced .kx-pause { display: none; }   /* nothing moves, nothing to pause */
+
+/* one switch for every loop: Kinetik.pause(), a [data-kx-pause] button, or the marquee button */
+html.kx-paused *, html.kx-paused *::before, html.kx-paused *::after { animation-play-state: paused !important; }
 
 /* progress --------------------------------------------------------------- */
 [data-kx="progress"] { transform-origin: 0 50%; transform: scaleX(var(--kx-p, 0)); }

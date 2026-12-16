@@ -54,6 +54,54 @@ for (const rel of pages) {
   if (pending) fail(rel, `${pending} reveal effects never entered`);
   const hidden = await page.$$eval('[data-kx="split"] .kx-u', us => us.filter(u => getComputedStyle(u).opacity !== '1').length);
   if (hidden) fail(rel, `${hidden} split units still invisible after reveal`);
+
+  // 1a. screen readers: each text effect exposes its text once, in readable form, and never via aria-label on a generic element
+  const a11y = await page.evaluate(() => {
+    const out = [];
+    const heard = el => { // text outside aria-hidden subtrees, the way a reader walks it
+      let s = '';
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (w.nextNode()) if (!w.currentNode.parentElement.closest('[aria-hidden="true"]')) s += w.currentNode.nodeValue;
+      return s.replace(/\s+/g, ' ').trim();
+    };
+    for (const el of document.querySelectorAll('[data-kx="split"],[data-kx="scramble"],[data-kx="count"],[data-kx="marquee"]')) {
+      const kind = el.dataset.kx, tag = el.tagName.toLowerCase();
+      if (el.hasAttribute('aria-label') && ['span', 'div', 'p'].includes(tag)) out.push(`${kind} <${tag}> named by aria-label (prohibited on generic elements)`);
+      if (el.hasAttribute('aria-label')) continue;
+      const t = heard(el);
+      if (!t) out.push(`${kind} <${tag}> exposes no text to screen readers`);
+      const shown = el.querySelector('kx-v')?.textContent.replace(/\s+/g, ' ').trim();
+      if (kind === 'count' && shown !== undefined && t !== shown) out.push(`count reads "${t}" but settles on "${shown}"`);
+      if (kind === 'marquee') {
+        // every ticker item is heard exactly once (the clones stay silent), the control glyph not at all
+        const track = el.querySelector(':scope > :not(.kx-sr):not(.kx-pause)');
+        const items = [...track.children].map(c => c.textContent.trim()).filter(Boolean);
+        for (const item of items.length ? items : [track.textContent.trim()]) {
+          const n = t.split(item).length - 1;
+          if (n !== 1) out.push(`marquee item "${item}" is heard ${n} times`);
+        }
+        if (items.length > 1 && !t.includes(items[0] + ', ' + items[1])) out.push(`marquee items run together: "${t.slice(0, 40)}…"`);
+      }
+    }
+    return out;
+  });
+  a11y.forEach(e => fail(rel, 'a11y: ' + e));
+
+  // 1c. WCAG 2.2.2: every looping marquee can be paused, and pausing really stops it
+  if (await page.$('[data-kx="marquee"]')) {
+    const btn = await page.$('[data-kx-pause]');
+    if (!btn) fail(rel, 'marquee has no pause control');
+    else {
+      await btn.click();
+      await page.mouse.move(0, 0);
+      const x = () => page.$eval('[data-kx="marquee"]', m => m.style.getPropertyValue('--kx-x'));
+      const a = await x(); await page.waitForTimeout(400); const b = await x();
+      if (a !== b) fail(rel, `marquee still moves after pause (${a} → ${b})`);
+      if (await btn.getAttribute('aria-pressed') !== 'true') fail(rel, 'pause button does not report aria-pressed=true');
+      await btn.click();
+    }
+  }
+
   if (shots) {
     mkdirSync(path.join(root, 'media'), { recursive: true });
     const name = path.basename(rel) === 'index.html' ? 'gallery' : 'scene-' + path.basename(rel, '.html');

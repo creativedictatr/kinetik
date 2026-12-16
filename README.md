@@ -30,10 +30,11 @@ A free Claude skill that adds scroll reveals, pointer effects and animated backg
 
 | | |
 | --- | --- |
-| **No dependencies** | `kinetik.js` is about 4.7 KB gzipped (14.5 KB raw). No GSAP, no framework, no build step. Works from `file://`. |
+| **No dependencies** | `kinetik.js` is about 5.5 KB gzipped (17 KB raw). No GSAP, no framework, no build step. Works from `file://`. |
 | **Readable without JavaScript** | Content is only hidden while the script runs. If it fails, every heading is still on the page. |
 | **Reduced motion, live** | Turn on reduced motion and every reveal jumps to its final state, even on a page that is already open. |
-| **Screen-reader friendly** | Split and scrambled text is read once, as a sentence, through `aria-label`. |
+| **Screen-reader text, tested** | Split, scrambled and counting text is read once, as written, from a hidden twin. A counter is heard as its final number, never "0". A ticker is read as a list, once. |
+| **A pause button on every ticker** | Marquees pause on hover, on focus and from a built-in button (WCAG 2.2.2). `Kinetik.pause()` or any `data-kx-pause` button also stops the CSS backgrounds. |
 | **One observer, one loop** | A single `IntersectionObserver` for all reveals and one `requestAnimationFrame` loop for scroll effects. |
 | **Tested** | A Playwright smoke test opens every page at desktop and phone size, with reduced motion and with JavaScript off. |
 
@@ -81,7 +82,7 @@ npx playwright install chromium
 npm test
 ```
 
-`npm test` checks the gallery and every scene (or the pages you pass: `npm test -- path/to/page.html`) for: reveals that never finish, invisible text, console errors, sideways scrolling on a phone, reduced motion and no-JavaScript readability. `npm run pack` builds `dist/kinetik-skill.zip`.
+`npm test` checks the gallery and every scene (or the pages you pass: `npm test -- path/to/page.html`) for: reveals that never finish, invisible text, console errors, sideways scrolling on a phone, reduced motion, no-JavaScript readability, what a screen reader hears from each text effect, and whether every marquee really stops when paused. `npm run pack` builds `dist/kinetik-skill.zip`.
 
 ## Notes
 

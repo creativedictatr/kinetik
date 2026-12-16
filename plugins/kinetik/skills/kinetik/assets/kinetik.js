@@ -38,6 +38,27 @@
     state.cleanups.push(function () { target.removeEventListener(type, fn, opts || false); });
   }
 
+  /* ---------- screen-reader text ---------- */
+
+  // The real text goes to assistive tech once, from a visually hidden twin; the animated copy is aria-hidden.
+  // aria-label is not used: ARIA 1.2 prohibits naming generic elements (span, div, p), and readers ignore it there.
+  function twin(el, text) {
+    var sr = doc.createElement('kx-sr');
+    sr.className = 'kx-sr';
+    sr.textContent = text.replace(/\s+/g, ' ').trim();
+    el.insertBefore(sr, el.firstChild);
+  }
+  // Replaces the element's text with [twin][aria-hidden visual copy] and returns the visual copy to paint into.
+  function visual(el, text) {
+    var vis = doc.createElement('kx-v');
+    vis.setAttribute('aria-hidden', 'true');
+    vis.textContent = text;
+    el.textContent = '';
+    el.appendChild(vis);
+    twin(el, text);
+    return vis;
+  }
+
   /* ---------- reveal-on-view (split, stagger, scramble, count, draw) ---------- */
 
   function reveal(el) {
@@ -73,7 +94,7 @@
   function setupSplit(el) {
     var mode = str(el, 'mode', 'rise');           // rise | blur | chars
     var step = num(el, 'stagger', mode === 'chars' ? 22 : 60);
-    if (!el.hasAttribute('aria-label')) el.setAttribute('aria-label', el.textContent.replace(/\s+/g, ' ').trim());
+    var label = el.textContent;
     var index = 0;
     var walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
     var nodes = [];
@@ -99,6 +120,7 @@
       });
       node.parentNode.replaceChild(frag, node);
     });
+    if (!el.hasAttribute('aria-label')) twin(el, label);   // a host label on a heading still wins
     el.style.setProperty('--kx-step', step + 'ms');
     el.classList.add('kx-split--' + mode);
     el.__kxDone = 900 + step * index + 60;   // after the last unit lands, the mask is lifted (keeps text-shadow intact)
@@ -116,13 +138,14 @@
   // scramble: decodes the text from random glyphs; replays on hover when data-kx-hover is present.
   function setupScramble(el) {
     el.__kxText = el.textContent;
-    if (!el.hasAttribute('aria-label')) el.setAttribute('aria-label', el.__kxText);
+    el.__kxVis = visual(el, el.__kxText);
     if (el.hasAttribute('data-kx-hover')) on(el, 'pointerenter', function () { runScramble(el); });
     observe(el);
   }
   function runScramble(el) {
     var text = el.__kxText || el.textContent;
-    if (reduced()) { el.textContent = text; return; }
+    var vis = el.__kxVis || el;
+    if (reduced()) { vis.textContent = text; return; }
     var duration = num(el, 'duration', 900);
     var start = performance.now();
     cancelAnimationFrame(el.__kxRaf);
@@ -134,7 +157,7 @@
         var c = text[i];
         out += (i < settled || c === ' ') ? c : SCRAMBLE_GLYPHS[(Math.random() * SCRAMBLE_GLYPHS.length) | 0];
       }
-      el.textContent = out;
+      vis.textContent = out;
       if (p < 1) el.__kxRaf = requestAnimationFrame(frame);
     }
     el.__kxRaf = requestAnimationFrame(frame);
@@ -145,8 +168,7 @@
     var text = el.textContent;
     var match = text.match(/-?[\d.,]*\d/);
     if (!match) return;
-    el.__kxCount = { text: text, raw: match[0], at: match.index };
-    if (!el.hasAttribute('aria-label')) el.setAttribute('aria-label', text.trim());
+    el.__kxCount = { text: text, raw: match[0], at: match.index, vis: visual(el, text) };  // readers hear the final number, never "0"
     observe(el);
   }
   function runCount(el) {
@@ -163,7 +185,7 @@
       var whole = useGroups ? fixed[0].replace(/\B(?=(\d{3})+(?!\d))/g, groupSep) : fixed[0];
       return whole + (decimals ? decimalSep + fixed[1] : '');
     }
-    function paint(v) { el.textContent = c.text.slice(0, c.at) + format(v) + c.text.slice(c.at + c.raw.length); }
+    function paint(v) { c.vis.textContent = c.text.slice(0, c.at) + format(v) + c.text.slice(c.at + c.raw.length); }
     if (reduced()) { paint(target); return; }
     var duration = num(el, 'duration', 1400);
     var start = performance.now();
@@ -248,19 +270,60 @@
   function setupMarquee(el) {
     var track = el.firstElementChild;
     if (!track) return;
-    el.setAttribute('aria-label', el.getAttribute('aria-label') || track.textContent.replace(/\s+/g, ' ').trim());
     var copies = Math.max(2, num(el, 'copies', 2));
     for (var i = 1; i < copies; i++) {
       var clone = track.cloneNode(true);
       clone.setAttribute('aria-hidden', 'true');
       el.appendChild(clone);
     }
-    state.scrollItems.push({
-      type: 'marquee', el: el, offset: 0, width: 0,
+    track.setAttribute('aria-hidden', 'true');
+    // ticker items sit side by side with no space in the markup: read them as a list, "a, b, c"
+    var items = Array.prototype.map.call(track.children, function (c) { return c.textContent.trim(); }).filter(Boolean);
+    if (!el.hasAttribute('aria-label')) twin(el, items.length > 1 ? items.join(', ') : track.textContent);
+    var item = {
+      type: 'marquee', el: el, track: track, offset: 0, width: 0, hover: false,
       speed: num(el, 'speed', 60),          // px per second
       dir: str(el, 'direction', 'left') === 'right' ? 1 : -1,
       boost: 0
-    });
+    };
+    // WCAG 2.2.2: motion that runs on its own for more than 5 s needs a way to stop it.
+    on(el, 'pointerenter', function () { item.hover = true; });
+    on(el, 'pointerleave', function () { item.hover = false; });
+    on(el, 'focusin', function () { item.hover = true; });
+    on(el, 'focusout', function () { item.hover = false; });
+    if (str(el, 'controls', 'on') !== 'off') {   // "off" only when the page has its own data-kx-pause button
+      var btn = doc.createElement('button');
+      btn.type = 'button';
+      btn.className = 'kx-pause';
+      btn.setAttribute('data-kx-pause', '');
+      el.appendChild(btn);
+      bindPause(btn);
+    }
+    state.scrollItems.push(item);
+  }
+
+  /* ---------- pause: one switch for every looping motion (marquee + CSS loops) ---------- */
+
+  function paintPause(btn) {
+    btn.setAttribute('aria-pressed', state.paused ? 'true' : 'false');
+    btn.setAttribute('aria-label', state.paused ? 'Play motion' : 'Pause motion');
+    if (btn.classList.contains('kx-pause')) {
+      var glyph = doc.createElement('span');
+      glyph.setAttribute('aria-hidden', 'true');
+      glyph.textContent = state.paused ? '▶' : 'Ⅱ';
+      btn.replaceChildren(glyph);
+    }
+  }
+  function setPaused(value) {
+    state.paused = !!value;
+    doc.documentElement.classList.toggle('kx-paused', state.paused);
+    Array.prototype.forEach.call(doc.querySelectorAll('[data-kx-pause]'), paintPause);
+  }
+  function bindPause(btn) {
+    if (btn.__kxPause) return;
+    btn.__kxPause = true;
+    paintPause(btn);
+    on(btn, 'click', function () { setPaused(!state.paused); });
   }
 
   function tick(now) {
@@ -283,7 +346,8 @@
         it.el.style.setProperty('--kx-p', max > 0 ? (y / max).toFixed(4) : '0');
       } else if (it.type === 'marquee') {
         if (still) { it.el.style.setProperty('--kx-x', '0px'); continue; }
-        if (!it.width) it.width = it.el.firstElementChild.getBoundingClientRect().width;
+        if (state.paused || it.hover) continue;   // holds its place, resumes from there
+        if (!it.width) it.width = it.track.getBoundingClientRect().width;
         it.boost = it.boost * 0.92 + Math.min(Math.abs(state.velocity), 60) * 0.08;
         it.offset += it.speed * (1 + it.boost / 6) * (dt / 1000);
         var m = it.width ? it.offset % it.width : 0;
@@ -312,6 +376,7 @@
       el.__kxInit = true;
       fn(el);
     });
+    Array.prototype.forEach.call(root.querySelectorAll('[data-kx-pause]'), bindPause);
     if (state.scrollItems.length && !state.rafId) state.rafId = requestAnimationFrame(tick);
     if (!state.started) {
       state.started = true;
@@ -333,11 +398,15 @@
     if (state.observer) state.observer.disconnect();
     cancelAnimationFrame(state.rafId);
     state.cleanups.forEach(function (fn) { fn(); });
-    state.observer = null; state.rafId = 0; state.scrollItems = []; state.cleanups = []; state.started = false;
-    doc.documentElement.classList.remove('kx-js', 'kx-reduced');
+    state.observer = null; state.rafId = 0; state.scrollItems = []; state.cleanups = []; state.started = false; state.paused = false;
+    doc.documentElement.classList.remove('kx-js', 'kx-reduced', 'kx-paused');
   }
 
-  var api = { init: init, destroy: destroy, reveal: reveal, version: '1.0.0' };
+  var api = {
+    init: init, destroy: destroy, reveal: reveal,
+    pause: function () { setPaused(true); }, play: function () { setPaused(false); },
+    version: '1.1.0'
+  };
   global.Kinetik = api;
 
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', function () { init(); });
