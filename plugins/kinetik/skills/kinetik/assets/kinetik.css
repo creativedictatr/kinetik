@@ -1,0 +1,67 @@
+/*!
+ * Kinetik — styles for the data-kx effects. MIT License.
+ * Content is only hidden while JavaScript is running (html.kx-js) and motion is allowed,
+ * so pages stay readable without JS and under prefers-reduced-motion.
+ */
+:root {
+  --kx-ease: cubic-bezier(.22, 1, .36, 1);
+  --kx-dur: 900ms;
+}
+
+/* split ------------------------------------------------------------------ */
+[data-kx="split"] .kx-w { display: inline-block; margin: 0; line-height: inherit; overflow: hidden; vertical-align: top; padding-bottom: .08em; margin-bottom: -.08em; }
+[data-kx="split"].kx-done .kx-w { overflow: visible; }
+[data-kx="split"] .kx-u { display: inline-block; margin: 0; transition: transform var(--kx-dur) var(--kx-ease), opacity var(--kx-dur) var(--kx-ease), filter var(--kx-dur) var(--kx-ease); transition-delay: calc(var(--kx-i, 0) * var(--kx-step, 60ms)); }
+html.kx-js:not(.kx-reduced) .kx-split--rise:not(.kx-in) .kx-u,
+html.kx-js:not(.kx-reduced) .kx-split--chars:not(.kx-in) .kx-u { transform: translateY(110%); }
+html.kx-js:not(.kx-reduced) .kx-split--blur .kx-w { overflow: visible; }
+html.kx-js:not(.kx-reduced) .kx-split--blur:not(.kx-in) .kx-u { opacity: 0; filter: blur(12px); transform: translateY(.25em); }
+
+/* stagger ---------------------------------------------------------------- */
+[data-kx="stagger"] > * { transition: transform var(--kx-dur) var(--kx-ease), opacity var(--kx-dur) var(--kx-ease); transition-delay: calc(var(--kx-i, 0) * var(--kx-step, 80ms)); }
+html.kx-js:not(.kx-reduced) [data-kx="stagger"]:not(.kx-in) > * { opacity: 0; transform: translateY(28px); }
+
+/* scramble / count: tabular figures keep width stable while digits change */
+[data-kx="scramble"], [data-kx="count"] { font-variant-numeric: tabular-nums; }
+
+/* draw ------------------------------------------------------------------- */
+[data-kx="draw"] .kx-stroke { stroke-dasharray: var(--kx-len); stroke-dashoffset: 0; transition: stroke-dashoffset 1.6s var(--kx-ease); transition-delay: calc(var(--kx-i, 0) * var(--kx-step, 120ms)); }
+html.kx-js:not(.kx-reduced) [data-kx="draw"]:not(.kx-in) .kx-stroke { stroke-dashoffset: var(--kx-len); }
+
+/* magnetic --------------------------------------------------------------- */
+[data-kx="magnetic"] { transform: translate3d(var(--kx-mx, 0px), var(--kx-my, 0px), 0); transition: transform .45s var(--kx-ease); will-change: transform; }
+
+/* tilt ------------------------------------------------------------------- */
+[data-kx="tilt"] { position: relative; transform: perspective(900px) rotateX(var(--kx-rx, 0deg)) rotateY(var(--kx-ry, 0deg)); transform-style: preserve-3d; transition: transform .6s var(--kx-ease); }
+[data-kx="tilt"].kx-tilting { transition-duration: .12s; }
+[data-kx="tilt"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .4s; background: radial-gradient(circle at var(--kx-gx, 50%) var(--kx-gy, 50%), rgba(255,255,255,.22), transparent 55%); }
+[data-kx="tilt"].kx-tilting::after { opacity: 1; }
+
+/* spotlight -------------------------------------------------------------- */
+[data-kx="spotlight"] { position: relative; isolation: isolate; }
+[data-kx="spotlight"]::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .5s; background: radial-gradient(var(--kx-spot-size, 360px) circle at var(--kx-sx, 50%) var(--kx-sy, 50%), var(--kx-spot, rgba(255,255,255,.14)), transparent 70%); }
+[data-kx="spotlight"].kx-lit::before { opacity: 1; }
+
+/* marquee ---------------------------------------------------------------- */
+[data-kx="marquee"] { display: flex; overflow: hidden; white-space: nowrap; }
+[data-kx="marquee"] > * { flex: none; transform: translate3d(var(--kx-x, 0px), 0, 0); will-change: transform; }
+
+/* progress --------------------------------------------------------------- */
+[data-kx="progress"] { transform-origin: 0 50%; transform: scaleX(var(--kx-p, 0)); }
+
+/* parallax uses an inline transform written by the script */
+[data-kx="parallax"] { will-change: transform; }
+
+/* ambient shapes (CSS only) --------------------------------------------- */
+.kx-blob { aspect-ratio: 1; border-radius: 39% 61% 72% 28% / 49% 45% 55% 51%; background: conic-gradient(#ff946d, #ba7bff, #e9c4ff, #ff946d); animation: kx-blob 13s ease-in-out infinite alternate; }
+.kx-orbit { aspect-ratio: 1; border-radius: 50%; border: clamp(14px, 4vw, 60px) solid #ff7eb3; box-shadow: 0 0 90px #fd75cd6b; animation: kx-orbit 12s ease-in-out infinite alternate; }
+.kx-eq { display: flex; align-items: center; gap: 1%; height: 100%; }
+.kx-eq > span { flex: 1; height: var(--h, 50%); border-radius: 99px; background: linear-gradient(#fc9cbb, #fa3678); box-shadow: 0 0 18px #f43b75a4; transform-origin: center bottom; animation: kx-eq 1.6s ease-in-out infinite alternate; animation-delay: calc(var(--i, 0) * -0.11s); }
+@keyframes kx-blob { to { border-radius: 60% 40% 41% 59% / 49% 36% 64% 51%; transform: rotate(25deg) translate(2%, 2%); } }
+@keyframes kx-orbit { from { transform: rotate(-24deg) scaleX(.6); } to { transform: translate(6%, 5%) rotate(25deg) scaleX(.68); } }
+@keyframes kx-eq { to { transform: scaleY(.35); } }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-kx], [data-kx] *, .kx-blob, .kx-orbit, .kx-eq > span { transition: none !important; animation: none !important; }
+  [data-kx="magnetic"], [data-kx="tilt"] { transform: none !important; }
+}

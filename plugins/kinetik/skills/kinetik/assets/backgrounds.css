@@ -1,0 +1,47 @@
+/*!
+ * Kinetik backgrounds — six hand-authored, CSS-only animated backdrops. MIT License.
+ * Usage: <section class="kx-bg kx-bg--aurora">…</section>
+ * The backdrop sits behind the section's content (isolation + z-index -1) and stops under reduced motion.
+ */
+.kx-bg { position: relative; overflow: hidden; isolation: isolate; background: #080b14; }
+.kx-bg::before, .kx-bg::after { content: ""; position: absolute; inset: -35%; z-index: -1; pointer-events: none; }
+.kx-bg::before { animation: kx-bgfloat 16s ease-in-out infinite alternate; }
+.kx-bg::after { opacity: .6; animation: kx-bgfloat 21s ease-in-out infinite alternate-reverse; }
+@keyframes kx-bgfloat { 0% { transform: translate(-4%, -2%) rotate(-5deg); } 100% { transform: translate(6%, 4%) rotate(8deg); } }
+
+/* aurora: two soft colour fields drifting past each other */
+.kx-bg--aurora { background: #101529; }
+.kx-bg--aurora::before { background: radial-gradient(ellipse at 40% 40%, #866df7b8, transparent 52%), radial-gradient(ellipse at 75% 60%, #53dfd189, transparent 54%); filter: blur(40px); }
+.kx-bg--aurora::after { background: linear-gradient(120deg, transparent 30%, #a0d5ff22 56%, transparent 70%); filter: blur(24px); }
+
+/* mesh: warm gradient mesh */
+.kx-bg--mesh { background: #10101d; }
+.kx-bg--mesh::before { background: radial-gradient(circle at 25% 60%, #ff7691bd, transparent 36%), radial-gradient(circle at 68% 27%, #e8af67a8, transparent 41%); filter: blur(50px); }
+.kx-bg--mesh::after { background: radial-gradient(circle at 70% 80%, #6c74f5c9, transparent 45%); filter: blur(48px); }
+
+/* orbit: slow rotating rings around a glowing core */
+.kx-bg--orbit { background: #0d1629; }
+.kx-bg--orbit::before { inset: 4%; border: 1px solid #83bdf855; border-radius: 50%; box-shadow: 0 0 0 80px #83bdf810, 0 0 0 160px #83bdf80c; animation: kx-orbit-spin 30s linear infinite; }
+.kx-bg--orbit::after { inset: 35%; border-radius: 50%; background: #8c9cf6; box-shadow: 0 0 80px 40px #8c9cf66a; }
+@keyframes kx-orbit-spin { to { transform: rotate(360deg); } }
+
+/* horizon: dusk sky with a floating sun and a moving hill line */
+.kx-bg--horizon { background: linear-gradient(180deg, #23325b 2%, #7b99d4 45%, #fca37c 70%, #1b2845 100%); }
+.kx-bg--horizon::before { inset: 38% 37% auto; height: 130px; border-radius: 50%; background: #ffe6ba; box-shadow: 0 0 95px 35px #fff0c183; animation: kx-sunfloat 16s ease-in-out infinite alternate; }
+.kx-bg--horizon::after { inset: 70% -20% -20%; opacity: 1; background: #172842; border-radius: 45% 55% 0 0; animation: kx-bgfloat 18s ease-in-out infinite alternate; }
+@keyframes kx-sunfloat { to { transform: translateY(22px); } }
+
+/* grid: perspective grid floor scrolling towards the viewer */
+.kx-bg--grid { background: #040605; }
+.kx-bg--grid::before { inset: -30%; background-image: linear-gradient(#b5ff8e22 1px, transparent 1px), linear-gradient(90deg, #b5ff8e22 1px, transparent 1px); background-size: 42px 42px; transform: perspective(300px) rotateX(40deg); animation: kx-gridshift 14s linear infinite; }
+.kx-bg--grid::after { background: radial-gradient(ellipse at center, #b5ff8e2b, transparent 60%); filter: blur(30px); }
+@keyframes kx-gridshift { to { background-position: 0 84px, 84px 0; transform: perspective(300px) rotateX(40deg); } }
+
+/* spotlight: a stage light sweeping from above */
+.kx-bg--spotlight { background: #0c0c12; }
+.kx-bg--spotlight::before { background: conic-gradient(from 210deg at 48% 10%, transparent 0deg, #fac3db38 30deg, transparent 63deg); filter: blur(20px); animation: kx-bgfloat 13s ease-in-out infinite alternate; }
+.kx-bg--spotlight::after { background: radial-gradient(ellipse at 55% 40%, #3a234fb8, transparent 52%); filter: blur(35px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .kx-bg::before, .kx-bg::after { animation: none !important; }
+}

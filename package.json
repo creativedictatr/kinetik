@@ -1,0 +1,16 @@
+{
+  "name": "kinetik",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kinetik motion skill for Claude: smoke tests and release packaging.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "node tests/smoke.mjs",
+    "shots": "node tests/smoke.mjs --shots",
+    "pack": "node scripts/pack.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0"
+  }
+}
