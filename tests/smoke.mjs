@@ -1,7 +1,7 @@
 // Browser smoke test for Kinetik. Run: npm test  (needs the `playwright` package and a Chromium).
 // Checks every page: no console/page errors, no outside network requests, effects reveal after scroll,
 // reduced motion shows final state at once, and text stays visible with JavaScript disabled.
-// Pass --shots to also write screenshots to media/.
+// Usage: node tests/smoke.mjs [page.html ...] [--shots]  (no pages = gallery + all scenes; --shots writes media/).
 import { createRequire } from 'node:module';
 import { readdirSync, mkdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -11,7 +11,10 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sceneDir = path.join(root, 'plugins/kinetik/skills/kinetik/scenes');
-const pages = ['index.html', ...readdirSync(sceneDir).filter(f => f.endsWith('.html')).map(f => 'plugins/kinetik/skills/kinetik/scenes/' + f)];
+// Pages to test: HTML files given on the command line, otherwise the gallery and every scene.
+const given = process.argv.slice(2).filter(a => !a.startsWith('--')).map(a => path.resolve(a));
+const pages = (given.length ? given : [path.join(root, 'index.html'), ...readdirSync(sceneDir).filter(f => f.endsWith('.html')).map(f => path.join(sceneDir, f))])
+  .map(abs => abs.startsWith(process.cwd() + path.sep) ? path.relative(process.cwd(), abs) : abs);
 const shots = process.argv.includes('--shots');
 const failures = [];
 const fail = (page, msg) => failures.push(`${page}: ${msg}`);
@@ -30,7 +33,7 @@ async function open(rel, options = {}) {
     errors.push('outside request: ' + url);
     return route.abort();
   });
-  await page.goto(pathToFileURL(path.join(root, rel)).href, { waitUntil: 'load' });
+  await page.goto(pathToFileURL(path.resolve(rel)).href, { waitUntil: 'load' });
   return { context, page, errors };
 }
 
@@ -53,7 +56,7 @@ for (const rel of pages) {
   if (hidden) fail(rel, `${hidden} split units still invisible after reveal`);
   if (shots) {
     mkdirSync(path.join(root, 'media'), { recursive: true });
-    const name = rel === 'index.html' ? 'gallery' : 'scene-' + path.basename(rel, '.html');
+    const name = path.basename(rel) === 'index.html' ? 'gallery' : 'scene-' + path.basename(rel, '.html');
     await page.screenshot({ path: path.join(root, 'media', name + '.png') });
   }
   errors.forEach(e => fail(rel, e));

@@ -85,4 +85,4 @@ Before calling a page done, look at it, do not only read the code:
 3. Disable JavaScript and reload: all text must still be visible.
 4. Watch the console for errors.
 
-The repository ships `tests/smoke.mjs`, a Playwright script that runs these four checks on every page passed to it.
+The repository ships `tests/smoke.mjs`, a Playwright script that runs these checks: `node tests/smoke.mjs your-page.html` (with no argument it tests the bundled gallery and scenes).

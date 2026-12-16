@@ -81,7 +81,7 @@ npx playwright install chromium
 npm test
 ```
 
-`npm test` checks every page in `index.html` and `scenes/` for: reveals that never finish, invisible text, console errors, sideways scrolling on a phone, reduced motion and no-JavaScript readability. `npm run pack` builds `dist/kinetik-skill.zip`.
+`npm test` checks the gallery and every scene (or the pages you pass: `npm test -- path/to/page.html`) for: reveals that never finish, invisible text, console errors, sideways scrolling on a phone, reduced motion and no-JavaScript readability. `npm run pack` builds `dist/kinetik-skill.zip`.
 
 ## Notes
 
