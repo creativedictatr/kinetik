@@ -130,6 +130,6 @@ Writes page scroll progress (0 to 1) to `--kx-p` on the element. Style it howeve
 Kinetik.init(rootElement)   // set up data-kx elements inside root (default: document); safe to call again
 Kinetik.reveal(element)     // force a reveal effect to its final state now
 Kinetik.destroy()           // remove observers, listeners and the animation loop
-Kinetik.pause()             // stops marquees and CSS loops; Kinetik.play() resumes
+Kinetik.pause()             // stops marquees and every CSS animation on the page (loaders too); Kinetik.play() resumes
 Kinetik.version             // "1.1.0"
 ```

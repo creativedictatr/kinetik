@@ -94,7 +94,9 @@
   function setupSplit(el) {
     var mode = str(el, 'mode', 'rise');           // rise | blur | chars
     var step = num(el, 'stagger', mode === 'chars' ? 22 : 60);
-    var label = el.textContent;
+    var copy = el.cloneNode(true);   // a <br> is a word break for the reader: "Hello<br>world" → "Hello world"
+    Array.prototype.forEach.call(copy.querySelectorAll('br'), function (b) { b.parentNode.replaceChild(doc.createTextNode(' '), b); });
+    var label = copy.textContent;
     var index = 0;
     var walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
     var nodes = [];
@@ -270,16 +272,23 @@
   function setupMarquee(el) {
     var track = el.firstElementChild;
     if (!track) return;
+    var FOCUSABLE = 'a[href],button,input,select,textarea,[tabindex]';
     var copies = Math.max(2, num(el, 'copies', 2));
     for (var i = 1; i < copies; i++) {
       var clone = track.cloneNode(true);
       clone.setAttribute('aria-hidden', 'true');
+      // a hidden copy must not take keyboard focus either
+      Array.prototype.forEach.call(clone.querySelectorAll(FOCUSABLE), function (f) { f.setAttribute('tabindex', '-1'); });
       el.appendChild(clone);
     }
-    track.setAttribute('aria-hidden', 'true');
-    // ticker items sit side by side with no space in the markup: read them as a list, "a, b, c"
-    var items = Array.prototype.map.call(track.children, function (c) { return c.textContent.trim(); }).filter(Boolean);
-    if (!el.hasAttribute('aria-label')) twin(el, items.length > 1 ? items.join(', ') : track.textContent);
+    // Links, images and controls stay in the original track for readers and keyboards; only a text ticker
+    // is swapped for a twin, so its items are read once as a list ("a, b, c") instead of run together.
+    var plainText = !track.querySelector(FOCUSABLE + ',img,svg,video,picture');
+    if (plainText && !el.hasAttribute('aria-label')) {
+      track.setAttribute('aria-hidden', 'true');
+      var items = Array.prototype.map.call(track.children, function (c) { return c.textContent.trim(); }).filter(Boolean);
+      twin(el, items.length > 1 ? items.join(', ') : track.textContent);
+    }
     var item = {
       type: 'marquee', el: el, track: track, offset: 0, width: 0, hover: false,
       speed: num(el, 'speed', 60),          // px per second
@@ -289,7 +298,8 @@
     // WCAG 2.2.2: motion that runs on its own for more than 5 s needs a way to stop it.
     on(el, 'pointerenter', function () { item.hover = true; });
     on(el, 'pointerleave', function () { item.hover = false; });
-    on(el, 'focusin', function () { item.hover = true; });
+    // focus on the pause button itself must not hold the ticker, or "Play" would seem to do nothing
+    on(el, 'focusin', function (e) { item.hover = !(e.target.closest && e.target.closest('.kx-pause')); });
     on(el, 'focusout', function () { item.hover = false; });
     if (str(el, 'controls', 'on') !== 'off') {   // "off" only when the page has its own data-kx-pause button
       var btn = doc.createElement('button');
@@ -305,13 +315,15 @@
   /* ---------- pause: one switch for every looping motion (marquee + CSS loops) ---------- */
 
   function paintPause(btn) {
+    // a toggle keeps one name and reports its state through aria-pressed; a page's own button keeps its own name
     btn.setAttribute('aria-pressed', state.paused ? 'true' : 'false');
-    btn.setAttribute('aria-label', state.paused ? 'Play motion' : 'Pause motion');
     if (btn.classList.contains('kx-pause')) {
+      btn.setAttribute('aria-label', 'Pause motion');
       var glyph = doc.createElement('span');
       glyph.setAttribute('aria-hidden', 'true');
       glyph.textContent = state.paused ? '▶' : 'Ⅱ';
-      btn.replaceChildren(glyph);
+      btn.textContent = '';
+      btn.appendChild(glyph);
     }
   }
   function setPaused(value) {
@@ -398,6 +410,8 @@
     if (state.observer) state.observer.disconnect();
     cancelAnimationFrame(state.rafId);
     state.cleanups.forEach(function (fn) { fn(); });
+    Array.prototype.forEach.call(doc.querySelectorAll('.kx-pause'), function (b) { b.remove(); });
+    Array.prototype.forEach.call(doc.querySelectorAll('[data-kx-pause]'), function (b) { b.__kxPause = false; });
     state.observer = null; state.rafId = 0; state.scrollItems = []; state.cleanups = []; state.started = false; state.paused = false;
     doc.documentElement.classList.remove('kx-js', 'kx-reduced', 'kx-paused');
   }

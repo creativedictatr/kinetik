@@ -72,7 +72,7 @@ for (const rel of pages) {
       if (!t) out.push(`${kind} <${tag}> exposes no text to screen readers`);
       const shown = el.querySelector('kx-v')?.textContent.replace(/\s+/g, ' ').trim();
       if (kind === 'count' && shown !== undefined && t !== shown) out.push(`count reads "${t}" but settles on "${shown}"`);
-      if (kind === 'marquee') {
+      if (kind === 'marquee' && el.querySelector(':scope > .kx-sr')) {
         // every ticker item is heard exactly once (the clones stay silent), the control glyph not at all
         const track = el.querySelector(':scope > :not(.kx-sr):not(.kx-pause)');
         const items = [...track.children].map(c => c.textContent.trim()).filter(Boolean);
@@ -92,13 +92,23 @@ for (const rel of pages) {
     const btn = await page.$('[data-kx-pause]');
     if (!btn) fail(rel, 'marquee has no pause control');
     else {
-      await btn.click();
-      await page.mouse.move(0, 0);
+      // A click also focuses the button, and focus inside a marquee holds it still on its own. Drop focus and
+      // pointer first, so only the pause switch can explain a frozen ticker.
       const x = () => page.$eval('[data-kx="marquee"]', m => m.style.getPropertyValue('--kx-x'));
+      const settle = async () => { await page.evaluate(() => document.activeElement && document.activeElement.blur()); await page.mouse.move(0, 0); await page.waitForTimeout(150); };
+      await settle();
+      const m0 = await x(); await page.waitForTimeout(400);
+      if (m0 === await x()) fail(rel, 'marquee does not move before pause, so the pause check proves nothing');
+      await btn.click(); await settle();
       const a = await x(); await page.waitForTimeout(400); const b = await x();
       if (a !== b) fail(rel, `marquee still moves after pause (${a} → ${b})`);
       if (await btn.getAttribute('aria-pressed') !== 'true') fail(rel, 'pause button does not report aria-pressed=true');
-      await btn.click();
+      if (!await page.evaluate(() => document.documentElement.classList.contains('kx-paused'))) fail(rel, 'pause does not set html.kx-paused');
+      const loop = await page.$('.kx-blob, .kx-orbit, .kx-eq > span');
+      if (loop && await loop.evaluate(n => getComputedStyle(n).animationPlayState) !== 'paused') fail(rel, 'pause leaves CSS loops running');
+      await btn.click(); await settle();
+      const c = await x(); await page.waitForTimeout(400);
+      if (c === await x()) fail(rel, 'marquee does not resume after play');
     }
   }
 
