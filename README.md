@@ -4,7 +4,7 @@
 A free Claude skill that adds scroll reveals, pointer effects and animated backgrounds to any HTML page, one attribute at a time.</p>
 
 <p align="center">
-  <a href="https://no3214.github.io/kinetik/">Live gallery</a> ·
+  <a href="https://creativedictatr.github.io/kinetik/">Live gallery</a> ·
   <a href="#install">Install</a> ·
   <a href="plugins/kinetik/skills/kinetik/references/effects.md">Effect reference</a>
 </p>
@@ -43,13 +43,13 @@ A free Claude skill that adds scroll reveals, pointer effects and animated backg
 ### Claude Code (plugin)
 
 ```
-/plugin marketplace add No3214/kinetik
+/plugin marketplace add creativedictatr/kinetik
 /plugin install kinetik@kinetik
 ```
 
 ### Claude.ai (Pro, Max, Team, Enterprise)
 
-1. Download `kinetik-skill.zip` from the [latest release](https://github.com/No3214/kinetik/releases/latest).
+1. Download `kinetik-skill.zip` from the [latest release](https://github.com/creativedictatr/kinetik/releases/latest).
 2. In Claude.ai open **Settings → Capabilities → Skills** and upload the zip.
 
 ### Manual

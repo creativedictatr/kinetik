@@ -39,9 +39,15 @@ async function open(rel, options = {}) {
 
 async function scrollThrough(page) {
   await page.evaluate(async () => {
+    const painted = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     const step = innerHeight * 0.6;
-    for (let y = 0; y <= document.documentElement.scrollHeight; y += step) { scrollTo({ top: y, behavior: 'instant' }); await new Promise(r => setTimeout(r, 200)); }
+    for (let y = 0; y <= document.documentElement.scrollHeight; y += step) {
+      scrollTo({ top: y, behavior: 'instant' });
+      await painted();
+      await new Promise(r => setTimeout(r, 120));
+    }
     scrollTo({ top: 0, behavior: 'instant' });
+    await painted();
   });
   await page.waitForTimeout(1800);
 }

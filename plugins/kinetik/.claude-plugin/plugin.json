@@ -4,10 +4,10 @@
   "description": "Dependency-free motion for HTML pages: one data attribute per effect, six animated CSS backgrounds and twelve ready hero scenes. Respects prefers-reduced-motion and stays readable without JavaScript.",
   "author": {
     "name": "No3214",
-    "url": "https://github.com/No3214"
+    "url": "https://github.com/creativedictatr"
   },
-  "homepage": "https://github.com/No3214/kinetik",
-  "repository": "https://github.com/No3214/kinetik",
+  "homepage": "https://github.com/creativedictatr/kinetik",
+  "repository": "https://github.com/creativedictatr/kinetik",
   "license": "MIT",
   "keywords": ["motion", "animation", "landing-page", "scroll", "micro-interactions", "web-design"]
 }

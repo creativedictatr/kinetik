@@ -1,6 +1,6 @@
 /*!
  * Kinetik — dependency-free motion effects for award-style landing pages.
- * MIT License. https://github.com/No3214/kinetik
+ * MIT License. https://github.com/creativedictatr/kinetik
  *
  * Usage: <script src="kinetik.js" defer></script>, then mark elements with data-kx="<effect>".
  * Effects: split, stagger, scramble, count, draw, magnetic, tilt, spotlight, parallax, marquee, progress.
