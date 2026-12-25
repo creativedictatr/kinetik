@@ -1,12 +1,12 @@
 ---
 name: kinetik
-description: Adds scroll and pointer motion to HTML pages with one data attribute per effect (split headlines, stagger, scramble, count-up, SVG draw, magnetic buttons, tilt cards, spotlight, parallax, marquee, scroll progress), six CSS animated backgrounds and twelve ready hero scenes. Use when someone asks for a landing page, hero, portfolio or site section that should feel animated, premium, "award-style" or alive, or asks to add motion, scroll animation or micro-interactions to existing HTML or a React, Vue, Svelte or Astro site. No dependencies, works on file://, respects prefers-reduced-motion.
+description: Adds scroll and pointer motion to HTML pages with one data attribute per effect (split headlines, stagger, scramble, count-up, SVG draw, magnetic buttons, tilt cards, spotlight, parallax, marquee, scroll progress), six CSS animated backgrounds and twelve ready hero scenes. Use when someone asks for a landing page, hero, portfolio or site section that should feel animated, premium, "award-style" or alive, or asks to add motion or scroll animation to existing HTML or a React, Vue, Svelte or Astro site. No dependencies, works on file://, respects prefers-reduced-motion. Do not use for dashboards, app interface transitions, video files, or projects that already animate with GSAP or Motion.
 license: MIT
 ---
 
 # Kinetik
 
-Kinetik is a small motion layer for plain HTML. One attribute, `data-kx="<effect>"`, turns an effect on, and deleting the attribute turns it off. The files are `assets/kinetik.js` (51 KB, 16 KB with gzip), `assets/kinetik.css` and, for backgrounds, `assets/backgrounds.css`.
+Kinetik is a small motion layer for plain HTML. One attribute, `data-kx="<effect>"`, turns an effect on, and deleting the attribute turns it off. The files are `assets/kinetik.js` (54 KB, 17 KB with gzip), `assets/kinetik.css` and, for backgrounds, `assets/backgrounds.css`.
 
 Motion should help a reader notice the right thing in the right order. A page where everything moves is worse than a page where nothing does.
 
@@ -34,7 +34,7 @@ In React, Vue, Svelte, Astro or any page rendered on a server: load the script w
 | `data-kx` | What it does | Options (`data-kx-…`) and defaults |
 | --- | --- | --- |
 | `split` | A headline appears word by word or letter by letter | `mode` `rise`, `blur` or `chars` (`rise`); `stagger` ms (60, `chars` 22) |
-| `stagger` | The direct children enter one after another | `stagger` ms (80) |
+| `stagger` | The direct children enter one after another, each when it is seen | `stagger` ms (80) |
 | `scramble` | The text decodes from random characters | `duration` ms (900); `hover` repeats it when the pointer enters |
 | `count` | The first number in the text counts up from zero | `duration` ms (1400) |
 | `draw` | The lines of an inline SVG are drawn | `stagger` ms between lines (120) |
@@ -109,5 +109,3 @@ Look at it, do not only read the code:
 3. JavaScript off: all text is there.
 4. No errors in the console.
 5. The pause button stops everything that runs without end.
-
-`tests/smoke.mjs` in the [repository](https://github.com/creativedictatr/kinetik) does all five for your own page: `npm test -- path/to/page.html`.

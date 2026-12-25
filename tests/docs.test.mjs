@@ -21,7 +21,7 @@ const shapes = names(read(skill, 'assets/kinetik.css'), /^\.(kx-(?:blob|orbit|eq
 const scenes = readdirSync(path.join(skill, 'scenes')).map(f => f.replace('.html', '')).sort();
 
 test('every link in the documents leads somewhere', () => {
-  const documents = ['README.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', 'APP-MAP.md', 'plugins/kinetik/skills/kinetik/SKILL.md', 'plugins/kinetik/skills/kinetik/references/effects.md'];
+  const documents = ['README.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', 'APP-MAP.md', 'plugins/kinetik/README.md', 'plugins/kinetik/skills/kinetik/SKILL.md', 'plugins/kinetik/skills/kinetik/references/effects.md'];
   // the way GitHub makes the address of a heading
   const anchors = file => read(file).match(/^#{1,6} .+$/gm).map(h => h.replace(/^#+ /, '').toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/ /g, '-'));
   const broken = [];
@@ -110,8 +110,18 @@ test('the ZIP file holds the whole skill, with its license, and can be unpacked'
   for (const f of files) assert.ok(found['kinetik/' + f] === read(skill, f), f + ' is damaged in the ZIP file');
 });
 
+test('the README of the plugin says what it does, how to ask for it and what it sends', () => {
+  const text = read(root, 'plugins/kinetik/README.md');
+  assert.ok(text.split(/\s+/).length >= 40);
+  assert.ok(names(text, /^- "(.+)"$/gm).length >= 2, 'example requests');
+  assert.match(text, /send nothing/);
+  assert.doesNotMatch(JS + read(skill, 'assets/kinetik.css') + CSS, /fetch\(|XMLHttpRequest|sendBeacon|WebSocket|localStorage|document\.cookie|@import|url\(["']?https?:/, 'the files do load, send or store something');
+  assert.ok(!existsSync(path.join(root, 'plugins/kinetik/hooks')) && !existsSync(path.join(root, 'plugins/kinetik/.mcp.json')));
+});
+
 test('the description of the skill fits the limits of Claude', () => {
   const [, name, description] = SKILL.match(/^---\nname: (.+)\ndescription: (.+)\n/);
   assert.ok(name.length <= 64 && /^[a-z0-9-]+$/.test(name));
   assert.ok(description.length <= 1024, `${description.length} characters`);
+  assert.match(description, /Do not use for dashboards/);
 });

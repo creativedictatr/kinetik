@@ -27,7 +27,7 @@ export default [
   {
     // ES5: a browser that cannot read one word of the file would run none of it
     files: ['plugins/**/*.js'],
-    languageOptions: { ecmaVersion: 5, sourceType: 'script', globals: names(browser, ['console', 'performance', 'setTimeout', 'clearTimeout', 'Intl', 'WeakMap', 'WeakSet']) },
+    languageOptions: { ecmaVersion: 5, sourceType: 'script', globals: names(browser, ['console', 'performance', 'setTimeout', 'clearTimeout', 'Intl', 'Set', 'WeakMap', 'WeakSet']) },
     rules: { ...mistakes, ...promises },
   },
   {

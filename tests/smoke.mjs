@@ -3,7 +3,7 @@
 // the file, loops can be paused, no sideways scrolling on phones, the final state at once with reduced motion, and nothing
 // hidden without JavaScript. The pages of this repository may not load anything from outside; your own pages may.
 // Usage: node tests/smoke.mjs [page.html ...] [--shots]  (no pages = gallery + all scenes; --shots writes the pictures of
-// the scenes to media/).
+// the gallery and the scenes to media/).
 import { createRequire } from 'node:module';
 import { readdirSync, mkdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -116,10 +116,11 @@ async function check(file) {
       if (await loops(page) !== running) fail('the endless animations do not go on after play');
     }
   }
-  if (shots && path.basename(file) !== 'index.html') {
+  if (shots) {
+    const gallery = path.basename(file) === 'index.html', name = gallery ? 'gallery.png' : 'scene-' + path.basename(file, '.html') + '.jpg';
     mkdirSync(path.join(root, 'media'), { recursive: true });
     await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
-    await page.screenshot({ path: path.join(root, 'media', 'scene-' + path.basename(file, '.html') + '.jpg'), type: 'jpeg', quality: 82 });
+    await page.screenshot({ path: path.join(root, 'media', name), ...(gallery ? {} : { type: 'jpeg', quality: 82 }) });
   }
   errors.forEach(fail);
   await context.close();

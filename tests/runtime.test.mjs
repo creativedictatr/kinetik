@@ -255,6 +255,57 @@ test('a tilt card inside a stagger list fades in with the others', async t => {
   assert.match(s.d, /0\.2s/, `delay is ${s.d}`);
 });
 
+const CARDS = Array.from({ length: 24 }, (_, i) => `<li style="height:300px"><a href="#${i}">${i}</a></li>`).join('');
+const LONG = `<ul id="u" data-kx="stagger" style="margin:0;padding:0">${CARDS}</ul>`;
+const visible = page => page.$$eval('#u > *', els => els.map(e => Number(getComputedStyle(e).opacity)));
+const PHONE = { viewport: { width: 375, height: 812 }, css: ':root{--kx-dur:200ms}' };
+
+test('in a long list on a phone every card rises when it is seen', async t => {
+  const page = await open(t, LONG, PHONE);
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('#u').children[2]).opacity === '1');
+  await page.waitForTimeout(600);
+  let now = await visible(page);
+  assert.deepEqual(now.slice(3), Array(21).fill(0), 'cards below the screen have risen already');
+  assert.equal(await page.$$eval('#u > .kx-rise', els => els.length), 0, 'cards at rest keep the transition of the reveal');
+  await page.evaluate(() => scrollTo({ top: 3010, behavior: 'instant' }));
+  const wait = await page.waitForFunction(() => { const k = document.querySelector('#u').children; return k[10].classList.contains('kx-rise') && [k[10], k[11], k[12]].map(e => parseFloat(getComputedStyle(e).transitionDelay)); }, null, { polling: 5 });
+  assert.deepEqual(await wait.jsonValue(), [0, 0.08, 0.16], 'a card waits for cards that nobody sees');
+  await page.evaluate(() => scrollTo({ top: 1e6, behavior: 'instant' }));
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('#u').lastElementChild).opacity === '1');
+  now = await visible(page);
+  assert.ok(now.includes(0) && !(await page.$eval('#u', e => e.classList.contains('kx-done'))), 'cards nobody has seen are still to come');
+  for (let y = 0; y < 7200; y += 600) { await page.evaluate(y => scrollTo({ top: y, behavior: 'instant' }), y); await page.waitForTimeout(60); }
+  await doneAll(page, '#u');
+  assert.equal(await page.$eval('#u', e => e.innerHTML), CARDS);
+});
+
+test('reveal(), print, focus and destroy() leave no card of a long list hidden', async t => {
+  const start = async () => { const page = await open(t, LONG, PHONE); await page.waitForFunction(() => document.querySelector('#u').classList.contains('kx-in')); return page; };
+  const all = async page => { await doneAll(page, '#u'); assert.deepEqual(await visible(page), Array(24).fill(1)); };
+  let page = await start();
+  await page.evaluate(() => Kinetik.reveal(document.querySelector('#u')));
+  const last = await page.$eval('#u > :last-child', e => parseFloat(getComputedStyle(e).transitionDelay));
+  assert.ok(last > 0.4 && last <= 0.481, `the last of the many waits ${last}s`);
+  await all(page);
+  page = await start();
+  await page.evaluate(() => dispatchEvent(new Event('beforeprint')));
+  await page.emulateMedia({ media: 'print' });
+  await all(page);
+  page = await start();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await all(page);
+  page = await start();
+  await page.$eval('#u > :nth-child(20) a', e => e.focus({ preventScroll: true }));
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('#u').children[19]).opacity === '1');
+  assert.equal((await visible(page))[18], 0);
+  // a carousel copies a card that waits, and a list that is sorted takes one out
+  await page.evaluate(() => { const u = document.querySelector('#u'); u.append(u.children[15].cloneNode(true)); document.body.append(u.children[16]); });
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('#u').lastElementChild).opacity === '1' && getComputedStyle(document.body.lastElementChild).opacity === '1');
+  await page.evaluate(() => Kinetik.destroy());
+  await page.waitForFunction(() => [...document.querySelectorAll('li')].every(e => getComputedStyle(e).opacity === '1'));
+  assert.equal(await page.evaluate(() => document.querySelectorAll('[class], [style*="kx"]').length), 0);
+});
+
 test('draw gives a dashed line its own dashes back', async t => {
   const page = await open(t, `<svg data-kx="draw" viewBox="0 0 100 10" width="300"><line x1="0" y1="5" x2="100" y2="5" stroke="black" stroke-dasharray="4 2" vector-effect="non-scaling-stroke"/></svg>`);
   await doneAll(page, 'svg');
@@ -679,6 +730,34 @@ test('tilt turns towards the pointer by no more than its maximum and shows a lig
   assert.match(picture, /at 9[45678](\.\d+)?% 50(\.\d+)?%/, 'the light is not under the pointer');
   await page.mouse.move(600, 500);
   await page.waitForFunction(() => new DOMMatrix(getComputedStyle(document.getElementById('c')).transform).m13 === 0 && getComputedStyle(document.getElementById('c'), '::after').opacity === '0');
+});
+
+test('a tilt card holds still while the pointer rests at its edge', async t => {
+  const page = await open(t, '<div id="c" data-kx="tilt" data-kx-max="14" style="position:absolute;left:100px;top:100px;width:300px;height:200px">c</div>');
+  await page.evaluate(() => { window.flips = 0; const c = document.getElementById('c'); new MutationObserver(() => { if (!c.classList.contains('kx-tilting')) flips++; }).observe(c, { attributeFilter: ['class'] }); });
+  for (const inside of [1, 3]) for (const [x, y] of [[100 + inside, 200], [400 - inside, 200], [250, 100 + inside], [250, 300 - inside], [100 + inside, 100 + inside]]) {
+    await page.mouse.move(250, 200);
+    await page.evaluate(() => { flips = 0; });
+    await page.mouse.move(x, y);
+    for (let k = 0; k < 12; k++) { await page.mouse.move(x, y + (k % 2) * 0.25); await page.waitForTimeout(25); }
+    assert.equal(await page.evaluate(() => flips), 0, `the card starts anew with the pointer at ${x}, ${y}`);
+    assert.equal(await page.$eval('#c', e => e.classList.contains('kx-tilting')), true);
+  }
+  await page.mouse.move(98, 200);
+  await page.waitForFunction(() => new DOMMatrix(getComputedStyle(document.getElementById('c')).transform).m13 === 0);
+  // a panel that opens over the card takes the pointer
+  await page.mouse.move(390, 200);
+  await page.waitForFunction(() => document.getElementById('c').classList.contains('kx-tilting'));
+  await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0">panel</div>'));
+  await page.mouse.move(388, 200);
+  await page.waitForFunction(() => !document.getElementById('c').classList.contains('kx-tilting'));
+  await page.evaluate(() => document.body.lastElementChild.remove());
+  await page.mouse.move(380, 200);
+  await page.waitForFunction(() => document.getElementById('c').classList.contains('kx-tilting'));
+  await page.evaluate(() => Kinetik.destroy());
+  await page.mouse.move(350, 200);
+  assert.equal(await page.$eval('#c', e => e.getAttribute('class')), null);
+  await page.waitForFunction(() => new DOMMatrix(getComputedStyle(document.getElementById('c')).transform).m13 === 0);
 });
 
 test('spotlight puts its light under the pointer', async t => {

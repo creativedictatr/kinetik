@@ -37,7 +37,7 @@ Markup, options and styles for every effect. Options are read when the element i
 </ul>
 ```
 
-The direct children fade in and rise in order. `data-kx-stagger` is `80` milliseconds by default. With more than about twelve children take a smaller number, or the last one comes late.
+The direct children fade in and rise, each one when it comes into view. Those that come together follow each other in order, `data-kx-stagger` (`80`) milliseconds apart. With more than seven at once the steps get shorter, so the last one never waits for more than six steps.
 
 ### scramble
 

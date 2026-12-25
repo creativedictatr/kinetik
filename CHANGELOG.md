@@ -12,15 +12,16 @@ The attributes of 1.1.0 keep working. Read "Changed" if you style the generated 
 - A snippet for the `<head>` that keeps a headline from being seen, vanishing and coming back on a slow connection.
 - A message in the console when an effect cannot work: a ticker without its row, a `count` without a number, a `draw` without lines, a `parallax` faster than `1`, a wrong argument for `Kinetik.init()`, `destroy()` or `reveal()`.
 - The three shapes `kx-blob`, `kx-orbit` and `kx-eq` in the gallery and with an example in the reference.
-- An icon for the plugin and a license file inside the skill.
+- An icon and a README for the plugin, and a license file inside the skill.
 - Tests that run every example of the README and the reference as printed, look at each effect, background and shape in motion, and measure the contrast of every scene. They run on GitHub for each change in Chromium, Firefox and WebKit, except for the contrast, which is measured in Chromium.
 
 ### Changed
 
-- `kinetik.js` grew from 19 KB to 51 KB, with gzip from 6 KB to 16 KB. Most of it is for the points below and under "Fixed".
+- `kinetik.js` grew from 19 KB to 54 KB, with gzip from 6 KB to 17 KB. Most of it is for the points below and under "Fixed".
 - `Kinetik.reveal(element)` also reveals what waits inside the element. It starts the effect; the reference of 1.1.0 wrongly said that it jumps to the end.
 - The spans that `split`, `count` and `scramble` create exist only while the effect runs. Afterwards the element holds its own text again: searching, copying and translating the page work, and a framework finds the nodes it made.
 - Elements wait with the class `kx-wait`. Whatever the script has not set up stays visible.
+- `stagger` reveals each child when it comes into view. Before, all children of a long list started together, most of them where nobody could see them. The last of those that come together waits for six steps at most.
 - An element is revealed as soon as any part of it is above the lowest 8 % of the screen. Before, 15 % of it, or of a tall element a quarter of the screen, had to be in view. What comes to rest in the lowest 8 %, a bar at the bottom for example, is revealed too, and so is an element that gets the keyboard focus.
 - A heading with an `aria-label` of its own also gets the hidden text for screen readers. The label still counts.
 - `parallax` moves by the distance from the middle of the screen, goes up to a speed of `1`, and no longer makes a page longer.
@@ -43,6 +44,7 @@ The attributes of 1.1.0 keep working. Read "Changed" if you style the generated 
 - Letters jumped or lines broke elsewhere when a heading had finished.
 - Short elements at the very end of a page, and rows in a sideways scroller, were never revealed.
 - Content that had not been scrolled into view was missing on paper, and a number that was still counting was printed as it was.
+- A `tilt` card flickered while the pointer rested at its edge.
 - `tilt` and `spotlight` took the `position` away from absolute and sticky cards.
 - `kx-eq` was invisible in a box without a height. It is 60 px high there.
 - The `horizon` background showed a strip of sky below the hill in short sections.

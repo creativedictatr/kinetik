@@ -21,7 +21,7 @@
   var RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/, LTR = /[A-Za-z\u00aa-\u02b8\u0370-\u058f\u0900-\u1fff\u2c00-\ud7ff]/;
   var JOINED = /[\u0600-\u08ff\ufb50-\ufdff\ufe70-\ufeff]/;   // Arabic letters change shape next to each other
   var SCRAMBLE_GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&*+=<>/';
-  var MARK = /^kx-(wait|in|done|lines|stroke|tilting|lit|split--.*)$/;   // the classes of an effect at work
+  var MARK = /^kx-(wait|in|done|late|low|rise|lines|stroke|tilting|lit|split--.*)$/;   // the classes of an effect at work
   var styles = new WeakMap();   // the style attribute an element had before the first change of ours
   var staged = new WeakMap();   // text nodes that are shown by pieces of ours, and how to end that
   var warned = new WeakSet();
@@ -29,11 +29,12 @@
 
   var state = {
     live: [],             // every element that has been set up; its record is el.__kx
-    pending: [],          // reveal effects that have not been seen yet
+    view: null,           // the lookout for the reveal effects that have not been seen yet
+    lookouts: new Set(),  // that one, and one for every list whose children come one after the other
     loop: [],             // parallax, progress, marquee: { el, read, write }
     cleanups: [],         // page-level listeners
     held: [],             // endless animations of the page that pause() has stopped
-    observer: null, sight: null, watcher: null, busy: false, timer: 0,
+    watcher: null, busy: false,
     rafId: 0, lastT: 0, lastY: 0, velocity: 0, paused: false, started: false
   };
 
@@ -132,7 +133,8 @@
   function plain(root) {
     [root].concat(list(root.querySelectorAll('[class*="kx-"],kx-v'))).forEach(function (n) {
       var owner = n.closest('[data-kx]'), sr = n.previousSibling;
-      if (owner && owner.__kx) return;
+      var row = n.parentNode && n.parentNode.__kx;
+      if (owner && owner.__kx && !(row && row.kids && !row.kids.has(n))) return;
       if (n.nodeName === 'KX-V' && sr && sr.nodeName === 'KX-SR') { sr.replaceWith(sr.textContent); n.remove(); }
       if (n.classList.contains('kx-br')) n.remove();   // a line break of ours, see respace()
       list(n.classList).forEach(function (c) { if (MARK.test(c)) n.classList.remove(c); });
@@ -206,17 +208,15 @@
   // Until it is seen, such an element only carries the class kx-wait. The pieces an effect needs are made when it starts
   // and taken away when it ends. So a framework finds its own text nodes, and a copied or searched text is there once.
 
-  function unwatch(el) {
-    state.pending = state.pending.filter(function (p) { return p !== el; });
-    if (state.observer) { state.observer.unobserve(el); state.sight.unobserve(el); }
-  }
+  function unwatch(el) { if (state.view) state.view.drop(el); }
   function reveal(el) {
     if (el.__kx.shown) return;
     el.__kx.shown = true;
     unwatch(el);
     play(el);
   }
-  // rec.play() builds the pieces in their first position and returns how long the effect takes; 0 means nothing moves.
+  // rec.play() builds the pieces in their first position and returns how long the effect takes; 0 means nothing moves, and
+  // with Infinity the effect ends itself.
   function play(el) {
     ours(function () {
       var rec = el.__kx, time = 0;
@@ -224,7 +224,7 @@
       if (time) el.getBoundingClientRect();   // the browser has to see the first position once, or nothing would move
       el.classList.remove('kx-wait', 'kx-done');
       el.classList.add('kx-in');
-      if (time) rec.timer = setTimeout(function () { settle(el); }, time); else settle(el);
+      if (!time) settle(el); else if (time < Infinity) rec.timer = setTimeout(function () { settle(el); }, time);
     });
   }
   function settle(el) {
@@ -248,31 +248,41 @@
     var rec = el.__kx;
     rec.play = start;
     rec.undo.push(function () { unwatch(el); settle(el); });
-    if (reduced() || !global.IntersectionObserver || el.contains(doc.activeElement)) { reveal(el); return; }
-    if (!state.observer) {
-      // the bottom 8% of the screen does not count at first, so a reveal starts where it can be seen
-      state.observer = new IntersectionObserver(function (entries) {
-        entries.forEach(function (entry) { if (entry.isIntersecting && entry.target.__kx) reveal(entry.target); });
-      }, { rootMargin: '0px 0px -8% 0px' });
-      state.sight = new IntersectionObserver(function (entries) {
-        entries.forEach(function (entry) { if (entry.target.__kx) entry.target.__kx.near = entry.isIntersecting; });
-        rest();
-      }, { threshold: [0, 1] });
-    }
+    if (reduced() || !state.view || el.contains(doc.activeElement)) { reveal(el); return; }
     el.classList.add('kx-wait');
-    state.pending.push(el);
-    state.observer.observe(el);
-    state.sight.observe(el);
+    state.view.add(el);
   }
-  // What stands in that strip when nothing scrolls any more has arrived: a bar at the bottom, a message, the end of the page.
-  function rest() {
-    clearTimeout(state.timer);
-    state.timer = setTimeout(function () {
-      state.pending.slice().forEach(function (el) {
-        var r = el.getBoundingClientRect();
-        if (el.__kx.near && r.top > -1 && r.bottom < global.innerHeight + 1) reveal(el);
-      });
-    }, 150);
+
+  // Tells when elements come into view: calls seen() with those that did.
+  function lookout(seen) {
+    var all = new Set(), near = new Set(), timer = 0;
+    function tell(els) { if (els.length) seen(els); }
+    // the bottom 8% of the screen does not count at first, so a reveal starts where it can be seen
+    var line = new IntersectionObserver(function (entries) {
+      tell(entries.filter(function (e) { return e.isIntersecting && all.has(e.target); }).map(function (e) { return e.target; }));
+    }, { rootMargin: '0px 0px -8% 0px' });
+    var sight = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { near[e.isIntersecting ? 'add' : 'delete'](e.target); });
+      rest();
+    }, { threshold: [0, 1] });
+    // What stands in that strip when nothing scrolls any more has arrived: a bar at the bottom, a message, the end of the page.
+    function rest() {
+      clearTimeout(timer);
+      if (all.size) timer = setTimeout(function () {
+        tell(Array.from(all).filter(function (el) {
+          var r = el.getBoundingClientRect();
+          return near.has(el) && r.top > -1 && r.bottom < global.innerHeight + 1;
+        }));
+      }, 150);
+    }
+    var me = {
+      all: all, rest: rest,
+      add: function (el) { all.add(el); line.observe(el); sight.observe(el); },
+      drop: function (el) { all.delete(el); near.delete(el); line.unobserve(el); sight.unobserve(el); },
+      end: function () { clearTimeout(timer); all.clear(); line.disconnect(); sight.disconnect(); state.lookouts.delete(me); }
+    };
+    state.lookouts.add(me);
+    return me;
   }
 
   // How long a reveal lasts: --kx-dur, which a page may have changed.
@@ -455,14 +465,51 @@
     });
   }
 
-  // stagger: direct children rise in sequence.
+  // stagger: the direct children rise when they are seen, those that are seen together one after the other.
   function setupStagger(el) {
+    var rec = el.__kx;
     observe(el, function () {
-      var step = num(el, 'stagger', 80), kids = list(el.children);
-      kids.forEach(function (kid, i) { set(kid, 'i', String(i)); });
+      if (!el.classList.contains('kx-wait')) return 0;   // they are on the screen already
+      var step = num(el, 'stagger', 80), left = el.children.length, timers = [], view = lookout(rise);
+      rec.kids = new Set(el.children);
+      function free(kid) {
+        kid.classList.remove('kx-late', 'kx-low', 'kx-rise');
+        unset(kid, ['i']);
+      }
+      function rise(kids) { if (kids.length) ours(function () {
+        var pace = Math.min(1, 6 / (kids.length - 1 || 1));   // however many they are, the last one waits for six steps at most
+        kids.forEach(function (kid, i) {
+          view.drop(kid);
+          set(kid, 'i', String(+(i * pace).toFixed(3)));
+          kid.classList.replace('kx-late', 'kx-low');
+        });
+        el.getBoundingClientRect();   // the browser has to see them low once
+        kids.forEach(function (kid) { kid.classList.replace('kx-low', 'kx-rise'); });
+        timers.push(setTimeout(function () { ours(function () {
+          kids.forEach(free);
+          if (!(left -= kids.length)) settle(el);
+        }); }, revealTime(el) + step * pace * (kids.length - 1) + 60));
+      }); }
+      rec.kids.forEach(function (kid) { kid.classList.add('kx-late'); view.add(kid); });
       set(el, 'step', step + 'ms');
-      el.__kx.staged.push(function () { kids.forEach(function (kid) { unset(kid, ['i']); }); unset(el, ['step']); });
-      return revealTime(el) + step * kids.length + 60;
+      rec.all = function () { rise(Array.from(view.all)); };
+      rec.staged.push(function () {
+        view.end();
+        timers.forEach(clearTimeout);
+        rec.kids.forEach(free);
+        rec.kids = rec.all = null;
+        unset(el, ['step']);
+      });
+      on(rec.staged, el, 'focusin', function (e) {
+        rise(Array.from(view.all).filter(function (kid) { return kid.contains(e.target); }));
+      });
+      el.classList.remove('kx-wait');
+      var now = Array.from(rec.kids).filter(function (kid) {
+        var r = kid.getBoundingClientRect();
+        return rec.whole || kid.contains(doc.activeElement) || (r.bottom > 0 && r.top < global.innerHeight * 0.92 && r.right > 0 && r.left < global.innerWidth);
+      });
+      rise(now);
+      return left ? Infinity : 0;
     });
   }
 
@@ -609,24 +656,36 @@
 
   function setupTilt(el) {
     if (!finePointer.matches) return;
-    var undo = el.__kx.undo, max = num(el, 'max', 10);
+    var undo = el.__kx.undo, max = num(el, 'max', 10), held = [], r;
     block(el);
-    on(undo, el, 'pointermove', function (e) {
-      if (reduced()) return;
-      var r = el.getBoundingClientRect();
-      var px = (e.clientX - r.left) / r.width;
-      var py = (e.clientY - r.top) / r.height;
+    // A card that turns moves its edge away from under the pointer. So the place where it rests counts, not what it covers now.
+    function follow(e) {
+      var px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height, over = e.composedPath()[0];
+      if (reduced() || px < 0 || px > 1 || py < 0 || py > 1 || !(over.contains(el) || el.contains(over))) { flat(); return; }
       set(el, 'rx', ((0.5 - py) * max * 2).toFixed(2) + 'deg');
       set(el, 'ry', ((px - 0.5) * max * 2).toFixed(2) + 'deg');
       set(el, 'gx', (px * 100).toFixed(1) + '%');
       set(el, 'gy', (py * 100).toFixed(1) + '%');
       el.classList.add('kx-tilting');
-    });
-    on(undo, el, 'pointerleave', function () {
+    }
+    function flat() {
+      undoAll(held);
       set(el, 'rx', '0deg');
       set(el, 'ry', '0deg');
       el.classList.remove('kx-tilting');
+    }
+    on(undo, el, 'pointermove', function (e) {
+      if (held.length || reduced()) return;
+      if (!r || !el.getAnimations || !el.getAnimations().length) r = el.getBoundingClientRect();   // else it is still on its way back
+      on(held, doc, 'pointermove', follow);
+      on(held, doc.documentElement, 'pointerleave', flat);
+      on(held, el, 'pointerleave', function (e) { if (e.pointerType !== 'mouse') flat(); });   // a finger or a pen that was lifted
+      on(held, doc, 'scroll', gone, true);
+      on(held, global, 'resize', gone);
+      follow(e);
     });
+    function gone() { flat(); r = null; }
+    undo.push(function () { undoAll(held); });
   }
 
   function setupSpotlight(el) {
@@ -895,16 +954,18 @@
     function onReduce() {
       doc.documentElement.classList.toggle('kx-reduced', reduced());
       if (!reduced()) return;
-      state.pending.slice().forEach(reveal);
+      if (state.view) state.view.all.forEach(reveal);
       finish();
     }
+    function rest() { state.lookouts.forEach(function (l) { l.rest(); }); }
+    if (global.IntersectionObserver) state.view = lookout(function (els) { els.forEach(reveal); });
     onReduce();
     if (reduceQuery.addEventListener) on(state.cleanups, reduceQuery, 'change', onReduce);
     on(state.cleanups, global, 'scroll', rest, { passive: true, capture: true });   // capture: boxes that scroll, too
     on(state.cleanups, global, 'resize', rest, { passive: true });
     on(state.cleanups, global, 'beforeprint', finish);
     on(state.cleanups, doc, 'focusin', function (e) {   // the keyboard must not stand on something invisible
-      state.pending.slice().forEach(function (el) { if (el.contains(e.target)) reveal(el); });
+      if (state.view) state.view.all.forEach(function (el) { if (el.contains(e.target)) reveal(el); });
     });
     on(state.cleanups, doc, 'animationstart', holdLoops);   // a loop that starts while the page is paused
   }
@@ -958,7 +1019,11 @@
     if (!root) return;
     var els = state.live.filter(function (el) { return el.__kx.play && root.contains(el); });
     if (!els.length) console.warn('Kinetik.reveal() found nothing to reveal here. Has Kinetik.init() run?', root);
-    els.forEach(reveal);
+    els.forEach(function (el) {
+      el.__kx.whole = true;
+      reveal(el);
+      if (el.__kx.all) el.__kx.all();
+    });
   }
 
   function release(el) {
@@ -978,11 +1043,11 @@
     });
     if (root === doc) setPaused(false);
     if (state.live.length) return;
-    if (state.observer) { state.observer.disconnect(); state.sight.disconnect(); }
+    if (state.view) state.view.end();
     if (state.watcher) state.watcher.disconnect();
     cancelAnimationFrame(state.rafId);
     undoAll(state.cleanups);
-    state.observer = state.watcher = null; state.rafId = 0; state.started = false;
+    state.view = state.watcher = null; state.rafId = 0; state.started = false;
     doc.documentElement.classList.remove('kx-js', 'kx-reduced');
     doc.documentElement.classList.toggle('kx-paused', state.paused);
     if (doc.documentElement.className === '') doc.documentElement.removeAttribute('class');

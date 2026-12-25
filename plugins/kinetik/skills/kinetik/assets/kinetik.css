@@ -30,10 +30,12 @@
 }
 
 /* stagger ---------------------------------------------------------------- */
-/* only during the reveal: afterwards the children keep their own transitions, hover effects included */
-[data-kx="stagger"].kx-in:not(.kx-done) > * { transition: transform var(--kx-dur) var(--kx-ease), opacity var(--kx-dur) var(--kx-ease); transition-delay: calc(var(--kx-i, 0) * var(--kx-step, 80ms)); }
+/* only while a child rises: afterwards it keeps its own transitions, hover effects included */
+[data-kx="stagger"] > :is(.kx-late, .kx-low) { transition: none; }
+[data-kx="stagger"] > .kx-rise { transition: transform var(--kx-dur) var(--kx-ease), opacity var(--kx-dur) var(--kx-ease); transition-delay: calc(var(--kx-i, 0) * var(--kx-step, 80ms)); }
 @media screen {
-  html.kx-js:not(.kx-reduced) [data-kx="stagger"].kx-wait > * { opacity: 0; transform: translateY(28px); }
+  html.kx-js:not(.kx-reduced) :is([data-kx="stagger"].kx-wait > *, [data-kx="stagger"] > :is(.kx-late, .kx-low)) { opacity: 0; }
+  html.kx-js:not(.kx-reduced) [data-kx="stagger"] > .kx-low { transform: translateY(28px); }
 }
 
 /* scramble / count: tabular figures keep width stable while digits change */
