@@ -41,9 +41,10 @@ async function open(t, body, { css = '', clock = false, js = true, viewport = { 
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   if (clock) await page.addInitScript(MANUAL_CLOCK);
-  await page.goto('about:blank');
-  if (clock) await page.evaluate(MANUAL_CLOCK);
-  await page.setContent(`<!doctype html><html lang="en"><head><style>${CSS}</style><style>body{margin:0}${css}</style></head><body>${body}<script>${INLINE}</script></body></html>`);
+  // a real address: after setContent() on a blank page Chromium no longer tells an element that the pointer has left it
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>${CSS}</style><style>body{margin:0}${css}</style></head><body>${body}<script>${INLINE}</script></body></html>`;
+  await page.route('http://kinetik.test/**', route => route.fulfill(new URL(route.request().url()).pathname === '/' ? { contentType: 'text/html', body: html } : { status: 204 }));
+  await page.goto('http://kinetik.test/');
   page.errors = errors;
   return page;
 }
@@ -114,8 +115,9 @@ test('text that the page changes itself stays changed', async t => {
   const page = await open(t, '<main></main>');
   await page.evaluate(() => {
     document.querySelector('main').innerHTML = '<b id="c" data-kx="count" data-kx-duration="400">1200 users</b><p id="s" data-kx="scramble" data-kx-duration="400">Offline</p>';
+    const nodes = { c: document.getElementById('c').firstChild, s: document.getElementById('s').firstChild };
     Kinetik.init();
-    for (const [id, text] of [['c', '3400 users'], ['s', 'Online']]) { const el = document.getElementById(id); Kinetik.reveal(el); el.querySelector('kx-v').firstChild.nodeValue = text; }   // what React does on a new state
+    for (const [id, text] of [['c', '3400 users'], ['s', 'Online']]) { const el = document.getElementById(id), own = nodes[id]; Kinetik.reveal(el); own.nodeValue = text; }   // what React does on a new state: it holds the node it made
   });
   await page.waitForFunction(() => !document.querySelector('kx-v'));
   assert.equal(await page.$eval('#c', e => e.innerHTML), '3400 users');
@@ -279,7 +281,8 @@ test('parallax moves by distance from the middle of the screen × speed and stan
     const center = 900 + 20 - y - 400;
     const a = await shift(); await frames(page, 1); const b = await shift();
     speeds.forEach((s, i) => {
-      assert.ok(Math.abs(a[i] + center * s) <= 0.6, `speed ${s} at ${y}: ${a[i]} instead of ${-center * s}`);
+      const want = -center * Math.min(s, 1);
+      assert.ok(Math.abs(a[i] - want) <= 0.6, `speed ${s} at ${y}: ${a[i]} instead of ${want}`);
       assert.equal(a[i], b[i], `speed ${s} keeps moving while the page is still`);
     });
   }
@@ -409,7 +412,8 @@ test('pause stops every endless animation, also a later one, but no entrance', a
   const running = () => page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running').map(a => a.effect.target.id));
   assert.deepEqual((await running()).sort(), ['loop', 'own']);
   await page.evaluate(() => { Kinetik.pause(); document.body.insertAdjacentHTML('beforeend', '<i id="late" class="spin">l</i><b id="toast" class="toast">Saved</b>'); });
-  await page.waitForFunction(() => getComputedStyle(document.getElementById('toast')).opacity === '1').catch(() => assert.fail('a message that came in while paused stays invisible'));
+  // its animation may still run in the moment the opacity reaches 1
+  await page.waitForFunction(() => { const toast = document.getElementById('toast'); return getComputedStyle(toast).opacity === '1' && !toast.getAnimations().some(a => a.playState === 'running'); }).catch(() => assert.fail('a message that came in while paused stays invisible'));
   assert.deepEqual(await running(), []);
   await page.evaluate(() => Kinetik.play());
   assert.deepEqual((await running()).sort(), ['late', 'loop', 'own']);
@@ -594,6 +598,153 @@ test('runs under a strict content security policy', async t => {
   await page.goto('http://kinetik.test/');
   await page.waitForFunction(() => document.querySelector('[data-kx="split"].kx-done'));
   assert.deepEqual(errors, []);
+});
+
+/* ---------- each effect in the middle of its way ---------- */
+
+// Holds every running animation and transition at the given time, so a test can look at one moment for as long as it likes.
+const holdAt = (page, ms) => page.evaluate(ms => document.getAnimations().forEach(a => { a.pause(); a.currentTime = ms; }), ms);
+const SLOW = ':root{--kx-dur:10s}';
+const lowered = page => page.$$eval('kx-u', els => els.map(e => new DOMMatrix(getComputedStyle(e).transform).m42 / e.offsetHeight));
+const box = (page, sel) => page.$eval(sel, e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
+
+test('split raises one word after the other, and with the mode chars one letter after the other', async t => {
+  for (const [mode, pieces] of [['rise', 3], ['chars', 9]]) {
+    const page = await open(t, `<h1 data-kx="split" data-kx-mode="${mode}" data-kx-stagger="1000">One two six</h1>`, { css: SLOW });
+    await seenAll(page); await frames(page);
+    await holdAt(page, 1500);
+    const now = await lowered(page);
+    assert.equal(now.length, pieces, mode);
+    assert.ok(now[0] > 0.05 && now[0] < now[1] && now[1] < 1.19, `${mode}: the first two are ${now[0]} and ${now[1]} of their height below their place`);
+    assert.ok(Math.abs(now[2] - 1.2) < 0.01, `${mode}: the third has started too early`);
+  }
+});
+
+test('split with the mode blur sharpens one word after the other', async t => {
+  const page = await open(t, '<h1 data-kx="split" data-kx-mode="blur" data-kx-stagger="1000">One two six</h1>', { css: SLOW });
+  await seenAll(page); await frames(page);
+  await holdAt(page, 1500);
+  const now = await page.$$eval('kx-u', els => els.map(e => { const s = getComputedStyle(e); return [parseFloat(s.filter.replace(/\D+/, '')), Number(s.opacity)]; }));
+  assert.ok(now[0][0] > 0 && now[0][0] < now[1][0] && now[1][0] < now[2][0], `blur ${now.map(n => n[0])}`);
+  assert.ok(now[0][1] < 1 && now[0][1] > now[1][1] && now[1][1] > 0 && now[2][1] === 0, `opacity ${now.map(n => n[1])}`);
+});
+
+test('stagger fades the children in and raises them, one after the other', async t => {
+  const page = await open(t, '<ul data-kx="stagger" data-kx-stagger="1000"><li>a</li><li>b</li><li>c</li></ul>', { css: SLOW });
+  await seenAll(page); await frames(page);
+  await holdAt(page, 1500);
+  const now = await page.$$eval('li', els => els.map(e => { const s = getComputedStyle(e); return [Number(s.opacity), new DOMMatrix(s.transform).m42]; }));
+  assert.ok(now[0][0] < 1 && now[0][0] > now[1][0] && now[1][0] > 0 && now[2][0] === 0, `opacity ${now.map(n => n[0])}`);
+  assert.ok(now[0][1] > 0 && now[0][1] < now[1][1] && now[1][1] < now[2][1], `below their place: ${now.map(n => n[1])}`);
+});
+
+test('scramble settles the text from its start, and does so again under the pointer', async t => {
+  const text = 'decode this line of text';
+  const page = await open(t, `<p id="s" data-kx="scramble" data-kx-hover style="margin-top:100px">${text}</p>`, { clock: true });
+  await seenAll(page);
+  const half = async () => { await page.evaluate(() => step(450)); return page.$eval('kx-v', e => e.textContent); };
+  const first = await half();
+  assert.equal(first.length, text.length);
+  assert.equal(first.slice(0, 8), text.slice(0, 8), `half-way it shows "${first}"`);
+  assert.notEqual(first.slice(-8), text.slice(-8), `half-way it shows "${first}"`);
+  await doneAll(page, '#s');
+  assert.equal(await page.$eval('#s', e => e.innerHTML), text);
+  await page.hover('#s');
+  const again = await half();
+  assert.equal(again.slice(0, 8), text.slice(0, 8));
+  assert.notEqual(again.slice(-8), text.slice(-8), `under the pointer it shows "${again}"`);
+});
+
+test('draw draws one line after the other from its start', async t => {
+  const page = await open(t, '<svg data-kx="draw" data-kx-stagger="500" viewBox="0 0 100 20" width="200"><path d="M0 5H100" stroke="black"/><path d="M0 15H100" stroke="black"/></svg>');
+  await seenAll(page); await frames(page);
+  await holdAt(page, 800);
+  const now = await page.$$eval('path', els => els.map(e => { const s = getComputedStyle(e); return [parseFloat(s.strokeDasharray), parseFloat(s.strokeDashoffset)]; }));
+  assert.ok(now.every(n => n[0] >= 100), `the dashes ${now} are shorter than the lines`);
+  assert.ok(now[0][1] > 0 && now[0][1] < now[1][1] && now[1][1] < 100, `still missing: ${now.map(n => n[1])}`);
+});
+
+test('tilt turns towards the pointer by no more than its maximum and shows a light there', async t => {
+  const page = await open(t, '<div id="c" data-kx="tilt" data-kx-max="6" style="position:absolute;left:100px;top:100px;width:300px;height:200px">c</div>');
+  await page.mouse.move(130, 200); await page.mouse.move(385, 200);   // 95% of the way to the right edge, half-way down
+  await frames(page);
+  await page.waitForFunction(() => document.getElementById('c').getAnimations({ subtree: true }).length === 0);
+  const [angle, up, light, picture] = await page.$eval('#c', e => {
+    const m = new DOMMatrix(getComputedStyle(e).transform), a = getComputedStyle(e, '::after');
+    return [Math.asin(-m.m13) * 180 / Math.PI, Math.abs(m.m23), a.opacity, a.backgroundImage];
+  });
+  assert.ok(angle > 5 && angle <= 6, `it turns by ${angle.toFixed(2)}° and not by about 5.4°, 90% of its maximum`);
+  assert.ok(up < 0.01, 'it also tips forward');
+  assert.equal(light, '1', 'no light');
+  assert.match(picture, /at 9[45678](\.\d+)?% 50(\.\d+)?%/, 'the light is not under the pointer');
+  await page.mouse.move(600, 500);
+  await page.waitForFunction(() => new DOMMatrix(getComputedStyle(document.getElementById('c')).transform).m13 === 0 && getComputedStyle(document.getElementById('c'), '::after').opacity === '0');
+});
+
+test('spotlight puts its light under the pointer', async t => {
+  const page = await open(t, '<div id="c" data-kx="spotlight" style="position:absolute;left:100px;top:100px;width:300px;height:200px">c</div>');
+  const light = () => page.$eval('#c', e => { const s = getComputedStyle(e, '::before'); return [s.opacity, s.backgroundImage]; });
+  assert.equal((await light())[0], '0');
+  await page.mouse.move(140, 160);
+  await page.waitForFunction(() => getComputedStyle(document.getElementById('c'), '::before').opacity === '1');
+  assert.match((await light())[1], /at 40px 60px/);
+  await page.mouse.move(600, 500);
+  await page.waitForFunction(() => getComputedStyle(document.getElementById('c'), '::before').opacity === '0');
+});
+
+test('magnetic goes to its place in one movement, also when the pointer moves on', async t => {
+  const page = await open(t, '<a id="b" data-kx="magnetic" data-kx-strength="0.5" style="position:absolute;left:200px;top:200px;width:200px;height:100px">go</a>');
+  await page.mouse.move(320, 250); await page.mouse.move(360, 250);
+  await holdAt(page, 100);
+  const x = async () => (await box(page, '#b')).x - 200;
+  const early = await x();
+  assert.ok(early > 1 && early < 29, `after a tenth of a second it is at ${early}px of 30px`);
+  await page.mouse.move(361, 250); await holdAt(page, 0);
+  assert.ok(Math.abs(await x() - early) < 1.5, `it jumps from ${early}px to ${await x()}px`);
+});
+
+test('progress fills from the start as far as the page is scrolled', async t => {
+  const page = await open(t, '<div id="bar" data-kx="progress" style="position:fixed;left:0;top:0;width:400px;height:4px"></div><div style="height:2800px"></div>');
+  await page.evaluate(() => scrollTo({ top: 500, behavior: 'instant' }));
+  await frames(page, 3);
+  const bar = await box(page, '#bar');
+  assert.ok(Math.abs(bar.x) < 0.5 && Math.abs(bar.width - 100) < 0.5, `a quarter down it goes from ${bar.x}px over ${bar.width}px instead of 100px`);
+});
+
+test('a ticker moves by its speed in its direction and rests under the pointer, under the focus and on pause', async t => {
+  const strip = (id, more) => `<div id="${id}" data-kx="marquee" ${more} style="margin-top:60px;"><div><span style="display:inline-block;width:900px">one <a href="#x">two</a></span></div></div>`;
+  const page = await open(t, strip('m', 'data-kx-speed="100"') + strip('r', 'data-kx-direction="right"'), { clock: true });
+  const run = () => page.evaluate(() => { const x = () => ['m', 'r'].map(id => parseFloat(document.getElementById(id).style.getPropertyValue('--kx-x'))), a = x(); step(20, 25); return x().map((b, i) => Math.round(b - a[i])); });
+  await page.evaluate(() => step(16, 3));
+  assert.deepEqual(await run(), [-50, 30], 'px in half a second at 100 px/s to the left and 60 px/s to the right');
+  await page.hover('#m span');
+  assert.deepEqual(await run(), [0, 30], 'it moves on under the pointer');
+  await page.mouse.move(500, 700);
+  await page.focus('#m a');
+  await page.evaluate(() => step(16, 3));
+  assert.deepEqual(await run(), [0, 30], 'it moves on under the focus');
+  await page.evaluate(() => { document.activeElement.blur(); Kinetik.pause(); });
+  assert.deepEqual(await run(), [0, 0], 'it moves on although it is paused');
+  await page.evaluate(() => Kinetik.play());
+  assert.deepEqual(await run(), [-50, 30], 'it does not go on');
+});
+
+/* ---------- readers ---------- */
+
+test('a reader hears every text once, also while it moves', async t => {
+  const written = { split: 'Motion that earns the scroll', chars: 'Letter by letter', count: '$12,400 saved', scramble: 'Decode this now', gradient: 'In one piece' };
+  const page = await open(t, `<h1 id="split" data-kx="split">Motion <em>that</em> earns the scroll</h1><h2 id="chars" data-kx="split" data-kx-mode="chars">Letter by letter</h2>
+    <p id="count" data-kx="count" data-kx-duration="60000">$<b>12,400</b> saved</p><p id="scramble" data-kx="scramble" data-kx-duration="60000">Decode <b>this</b> now</p>
+    <h2 id="gradient" data-kx="split" style="background:linear-gradient(red,blue);-webkit-background-clip:text;background-clip:text">In one piece</h2>`, { css: ':root{--kx-dur:60s}' });
+  await seenAll(page); await frames(page, 4);
+  const heard = await page.$$eval('[data-kx]', els => Object.fromEntries(els.map(e => {
+    const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let s = '';
+    while (w.nextNode()) if (!w.currentNode.parentElement.closest('[aria-hidden="true"]')) s += w.currentNode.nodeValue;
+    return [e.id, s];
+  })));
+  assert.deepEqual(heard, written);
+  assert.equal(await page.$$eval('[aria-label]', els => els.length), 0, 'a name on a heading or paragraph is not read out');
+  assert.notEqual(await page.$eval('#count kx-v', e => e.textContent), '12,400', 'the counter has to run for this test');
 });
 
 /* ---------- release ---------- */
