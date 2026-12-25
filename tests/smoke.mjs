@@ -1,8 +1,9 @@
 // Browser smoke test for the shipped pages. Run: npm test  (needs the `playwright` package and a Chromium).
-// Checks every page: no console or page errors, all content on screen after scrolling and exactly as written in the file,
-// loops can be paused, no sideways scrolling on phones, the final state at once with reduced motion, and nothing hidden
-// without JavaScript. The pages of this repository may not load anything from outside; your own pages may.
-// Usage: node tests/smoke.mjs [page.html ...] [--shots]  (no pages = gallery + all scenes; --shots writes media/).
+// Checks every page: no errors and no warnings of Kinetik, all content on screen after scrolling and exactly as written in
+// the file, loops can be paused, no sideways scrolling on phones, the final state at once with reduced motion, and nothing
+// hidden without JavaScript. The pages of this repository may not load anything from outside; your own pages may.
+// Usage: node tests/smoke.mjs [page.html ...] [--shots]  (no pages = gallery + all scenes; --shots writes the pictures of
+// the scenes to media/).
 import { createRequire } from 'node:module';
 import { readdirSync, mkdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -25,17 +26,20 @@ async function open(file, options = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options });
   const page = await context.newPage();
   const errors = [], ours = file.startsWith(root + path.sep);
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('console', m => { if (m.type() === 'error' || /^Kinetik/.test(m.text())) errors.push(m.text()); });
   page.on('pageerror', e => errors.push(String(e)));
   if (ours) await page.route(/^https?:/, route => { errors.push('outside request: ' + route.request().url()); return route.abort(); });
   await page.goto(pathToFileURL(file).href, { waitUntil: 'load' });
   return { context, page, errors };
 }
 
+// Says whether the page got longer and longer on the way.
 async function scrollThrough(page) {
-  await page.evaluate(async () => {
+  const grows = await page.evaluate(async () => {
     const painted = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const height = document.documentElement.scrollHeight;
     for (let y = 0; y <= document.documentElement.scrollHeight; y += innerHeight * 0.6) {
+      if (document.documentElement.scrollHeight > height * 2) return true;
       scrollTo({ top: y, behavior: 'instant' });
       await painted();
       await new Promise(r => setTimeout(r, 120));
@@ -44,6 +48,7 @@ async function scrollThrough(page) {
     await painted();
   });
   await page.waitForFunction(sel => [...document.querySelectorAll(sel)].every(e => e.classList.contains('kx-done')), REVEALS, { timeout: 8000 }).catch(() => {});
+  return grows;
 }
 
 // What a visitor cannot see although the page has it. Looks at the result on screen, not at class names.
@@ -71,7 +76,7 @@ async function check(file) {
 
   // 2. normal motion
   const { context, page, errors } = await open(file);
-  await scrollThrough(page);
+  if (await scrollThrough(page)) fail('the page grows while it is scrolled');
   (await unseen(page)).forEach(fail);
   (await texts(page)).forEach((t, i) => { if (t !== written[i]) fail(`"${written[i]}" ends as "${t}"`); });
   const structure = await page.evaluate(() => ({ h1: document.querySelectorAll('h1').length, main: document.querySelectorAll('main,[role="main"]').length, image: [...document.querySelectorAll('[role="img"]')].some(e => e.querySelector('h1,h2,h3,a,button')) }));
@@ -111,18 +116,17 @@ async function check(file) {
       if (await loops(page) !== running) fail('the endless animations do not go on after play');
     }
   }
-  if (shots) {
+  if (shots && path.basename(file) !== 'index.html') {
     mkdirSync(path.join(root, 'media'), { recursive: true });
     await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
-    const name = path.basename(file) === 'index.html' ? 'gallery' : 'scene-' + path.basename(file, '.html');
-    await page.screenshot(name === 'gallery' ? { path: path.join(root, 'media', name + '.png') } : { path: path.join(root, 'media', name + '.jpg'), type: 'jpeg', quality: 82 });
+    await page.screenshot({ path: path.join(root, 'media', 'scene-' + path.basename(file, '.html') + '.jpg'), type: 'jpeg', quality: 82 });
   }
   errors.forEach(fail);
   await context.close();
 
   // 4. phones: blocks taller than the screen still appear, and nothing scrolls sideways, down to 320px (WCAG 1.4.10)
   const phone = await open(file, { viewport: { width: 375, height: 812 } });
-  await scrollThrough(phone.page);
+  if (await scrollThrough(phone.page)) fail('phone: the page grows while it is scrolled');
   (await unseen(phone.page)).forEach(m => fail('phone: ' + m));
   for (const width of [375, 320]) {
     await phone.page.setViewportSize({ width, height: 812 });
