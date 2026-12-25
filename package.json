@@ -1,16 +1,23 @@
 {
   "name": "kinetik",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
-  "description": "Kinetik motion skill for Claude: smoke tests and release packaging.",
+  "description": "Kinetik: scroll and pointer motion for any website, and a skill for Claude. This file is for the tests and the ZIP file only.",
   "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=22.2"
+  },
   "scripts": {
-    "test": "node tests/smoke.mjs",
+    "test": "node tests/all.mjs",
+    "test:docs": "node --test tests/docs.test.mjs",
+    "test:runtime": "node --test tests/runtime.test.mjs",
+    "test:contrast": "node --test tests/contrast.test.mjs",
+    "test:smoke": "node tests/smoke.mjs",
     "shots": "node tests/smoke.mjs --shots",
     "pack": "node scripts/pack.mjs"
   },
   "devDependencies": {
-    "playwright": "^1.63.0"
+    "playwright": "1.63.0"
   }
 }
