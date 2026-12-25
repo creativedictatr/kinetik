@@ -24,6 +24,7 @@
 .kx-u { transition: transform var(--kx-dur) var(--kx-ease), opacity var(--kx-dur) var(--kx-ease), filter var(--kx-dur) var(--kx-ease); transition-delay: calc(var(--kx-i, 0) * var(--kx-step, 60ms)); }
 .kx-split--rise .kx-w, .kx-split--chars .kx-w { clip-path: inset(-.35em -.35em -.16em); }
 .kx-split--rise:not(.kx-in) .kx-u, .kx-split--chars:not(.kx-in) .kx-u { transform: translateY(120%); }
+.kx-split--blur .kx-u { filter: blur(0); }   /* not none: with that end, WebKit on Linux crashes now and then */
 .kx-split--blur:not(.kx-in) .kx-u { opacity: 0; filter: blur(12px); transform: translateY(.25em); }
 @media screen {
   html.kx-js:not(.kx-reduced) [data-kx="split"].kx-wait { opacity: 0; }

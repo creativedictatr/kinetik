@@ -46,6 +46,7 @@ The attributes of 1.1.0 keep working. Read "Changed" if you style the generated 
 - Content that had not been scrolled into view was missing on paper, and a number that was still counting was printed as it was.
 - A `tilt` card flickered while the pointer rested at its edge.
 - `tilt` and `spotlight` took the `position` away from absolute and sticky cards.
+- `split` in the mode `blur` crashed WebKit on Linux now and then.
 - `kx-eq` was invisible in a box without a height. It is 60 px high there.
 - The `horizon` background showed a strip of sky below the hill in short sections.
 - Turning on reduced motion did not finish a count that was running.
