@@ -99,25 +99,35 @@ test('the text of the gallery can be read', async t => {
   })));
 });
 
-test('the contrast table of the backgrounds is right', async t => {
+// Phone, laptop, desktop and a big screen, and two sections that are much taller or much flatter than a screen.
+const SIZES = [[375, 812], [1280, 720], [1920, 1080], [2560, 1440], [375, 2000], [1440, 300]];
+test('white text can be read on every background at every size, and the table gives the lowest contrast', { concurrency: 3 }, async t => {
   const css = readFileSync(path.join(skill, 'assets/backgrounds.css'), 'utf8');
   const table = Object.fromEntries([...readFileSync(path.join(skill, 'references/effects.md'), 'utf8').matchAll(/^\| `(\w+)` \| ([\d.]+):1 \|/gm)].map(m => [m[1], Number(m[2])]));
   const names = [...css.matchAll(/^\.kx-bg--(\w+) \{/gm)].map(m => m[1]);
   assert.deepEqual(Object.keys(table).sort(), [...names].sort());
-  for (const name of names) await t.test(name, async () => {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 720 } }), page = await context.newPage();
-    await page.setContent(`<!doctype html><style>${css} body{margin:0} section{height:100vh}</style><section class="kx-bg kx-bg--${name}"></section>`);
-    let least = 21;
-    for (const part of [0, 0.25, 0.5, 0.75, 1, 1.5]) {
-      await freeze(page, part);
-      least = Math.min(least, await lab.evaluate(async b64 => {
-        const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob()), c = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
-        c.drawImage(bitmap, 0, 0); const d = c.getImageData(0, 0, bitmap.width, bitmap.height).data, light = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
-        let top = 0; for (let i = 0; i < d.length; i += 4) top = Math.max(top, 0.2126 * light(d[i]) + 0.7152 * light(d[i + 1]) + 0.0722 * light(d[i + 2]));
-        return 1.05 / (top + 0.05);
-      }, (await page.screenshot()).toString('base64')));
+  await Promise.all(names.map(name => t.test(name, async () => {
+    const context = await browser.newContext(), page = await context.newPage(), found = {};
+    for (const [width, height] of SIZES) {
+      await page.setViewportSize({ width, height });
+      await page.setContent(`<!doctype html><style>${css} body{margin:0} section{height:100vh}</style><section class="kx-bg kx-bg--${name}"></section>`);
+      let least = 21;
+      for (const part of [0, 0.25, 0.5, 0.75, 1, 1.5]) {
+        await freeze(page, part);
+        least = Math.min(least, await lab.evaluate(async b64 => {
+          const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob()), c = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+          c.drawImage(bitmap, 0, 0);
+          const d = c.getImageData(0, 0, bitmap.width, bitmap.height).data, light = Array.from({ length: 256 }, (_, v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+          let top = 0; for (let i = 0; i < d.length; i += 4) top = Math.max(top, 0.2126 * light[d[i]] + 0.7152 * light[d[i + 1]] + 0.0722 * light[d[i + 2]]);
+          return 1.05 / (top + 0.05);
+        }, (await page.screenshot()).toString('base64')));
+      }
+      found[`${width}×${height}`] = Number(least.toFixed(2));
     }
     await context.close();
-    assert.ok(Math.abs(least - table[name]) < 0.25, `white text has ${least.toFixed(2)}:1 at the brightest point, the table says ${table[name]}:1`);
-  });
+    const least = Math.min(...Object.values(found));
+    if (name !== 'horizon') assert.ok(least >= 4.5, `too bright for normal white text, 4.5:1 is needed: ${JSON.stringify(found)}`);   // horizon has a sun; the reference says what to do
+    assert.ok(least >= table[name], `the table promises at least ${table[name]}:1: ${JSON.stringify(found)}`);
+    assert.ok(least - table[name] < 0.4, `the table is out of date, it says ${table[name]}:1: ${JSON.stringify(found)}`);
+  })));
 });

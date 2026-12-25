@@ -77,7 +77,11 @@
 
   .bgs, .scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; }
   .bg, .scene { display: block; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: var(--card); text-decoration: none; }
-  .bg .kx-bg { height: 220px; }
+  .bg .kx-bg, .bg .stage { height: 220px; }
+  .bg .stage { display: grid; place-content: center; }
+  .bg .stage > * { width: 130px; }
+  .bg .kx-eq { height: 110px; }
+  .sub { margin: 56px 0 24px; font-size: 24px; letter-spacing: -.02em; }
   .bg p, .scene p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; margin: 0; padding: 14px 18px; font-weight: 700; font-size: 14.5px; }
   .bg code { color: #cfe6a8; font-weight: 400; }
   .scene img { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; }
@@ -195,6 +199,12 @@
       <div class="bg"><div class="kx-bg kx-bg--horizon"></div><p>Horizon <code>kx-bg kx-bg--horizon</code></p></div>
       <div class="bg"><div class="kx-bg kx-bg--grid"></div><p>Grid <code>kx-bg kx-bg--grid</code></p></div>
       <div class="bg"><div class="kx-bg kx-bg--spotlight"></div><p>Spotlight <code>kx-bg kx-bg--spotlight</code></p></div>
+    </div>
+    <h3 class="sub">And three shapes for decoration</h3>
+    <div class="bgs" data-kx="stagger">
+      <div class="bg"><div class="stage"><div class="kx-blob" aria-hidden="true"></div></div><p>Blob <code>kx-blob</code></p></div>
+      <div class="bg"><div class="stage"><div class="kx-orbit" aria-hidden="true"></div></div><p>Ring <code>kx-orbit</code></p></div>
+      <div class="bg"><div class="stage"><div class="kx-eq" aria-hidden="true"><span style="--h:46%;--i:0"></span><span style="--h:78%;--i:1"></span><span style="--h:58%;--i:2"></span><span style="--h:100%;--i:3"></span><span style="--h:66%;--i:4"></span><span style="--h:88%;--i:5"></span><span style="--h:40%;--i:6"></span></div></div><p>Level meters <code>kx-eq</code></p></div>
     </div>
   </div>
 </section>

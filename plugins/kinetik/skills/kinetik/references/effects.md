@@ -151,26 +151,37 @@ Every button with this attribute stops and starts all endless motion on the page
 
 They need `backgrounds.css` only, no script. The section keeps your content in front (`isolation: isolate`) and cuts off what stands out (`overflow: hidden`). It has no height or padding of its own. With reduced motion the background stands still.
 
-Contrast of white text at the brightest point, measured over the whole movement at 1280×720. Normal text needs 4.5:1, large text (24 px, or bold from 19 px) 3:1.
+The table gives the lowest contrast of white text at the brightest point, over the whole movement, in sections from 375 to 2560 px wide and from 300 to 2000 px high. Normal text needs 4.5:1, large text (24 px, or bold from 19 px) 3:1.
 
-| Background | White text |
+| Background | White text, at least |
 | --- | --- |
-| `aurora` | 4.55:1 |
-| `mesh` | 4.61:1 |
-| `orbit` | 5.42:1 |
-| `horizon` | 1.22:1 |
-| `grid` | 8.77:1 |
-| `spotlight` | 11.95:1 |
+| `aurora` | 4.6:1 |
+| `mesh` | 4.6:1 |
+| `orbit` | 4.6:1 |
+| `horizon` | 1.2:1 |
+| `grid` | 8:1 |
+| `spotlight` | 11.5:1 |
 
 On `horizon` the brightest point is the sun. Put the text on a dark box of its own, for example `background: #101b30cc`. On `aurora`, `mesh` and `orbit` use pure white for normal text; grey is too faint there.
 
 ## Shapes
 
-`kinetik.css` also has three shapes for decoration. Set a width; mark them `aria-hidden="true"`. They move without end, so the page needs a pause button.
+`kinetik.css` also has three shapes for decoration. They need a width and no script:
 
-- `.kx-blob`: a soft, changing blob.
-- `.kx-orbit`: a glowing ring.
-- `.kx-eq`: level meters, a row of `<span style="--h:60%; --i:3"></span>`. The row fills the height of its box.
+```html
+<div class="kx-blob" style="width: 160px" aria-hidden="true"></div>
+<div class="kx-orbit" style="width: 160px" aria-hidden="true"></div>
+<div class="kx-eq" style="width: 160px" aria-hidden="true">
+  <span style="--h: 60%; --i: 0"></span>
+  <span style="--h: 90%; --i: 1"></span>
+  <span style="--h: 40%; --i: 2"></span>
+  <span style="--h: 75%; --i: 3"></span>
+</div>
+```
+
+- `.kx-blob`: a soft blob that changes its form. `.kx-orbit`: a glowing ring that sways. Both are as high as they are wide.
+- `.kx-eq`: level meters. `--h` is the height of a bar (default `50%`), `--i` its number, so that the bars do not move together. The row fills the height of the box around it; where that box has no height, it is 60 px high.
+- They move without end, so the page needs a pause button. With reduced motion they stand still.
 
 ## Frameworks
 

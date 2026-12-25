@@ -12,6 +12,7 @@
     "test": "node tests/all.mjs",
     "test:docs": "node --test tests/docs.test.mjs",
     "test:runtime": "node --test tests/runtime.test.mjs",
+    "test:shapes": "node --test tests/shapes.test.mjs",
     "test:contrast": "node --test tests/contrast.test.mjs",
     "test:smoke": "node tests/smoke.mjs",
     "shots": "node tests/smoke.mjs --shots",
