@@ -17,7 +17,7 @@ The attributes of 1.1.0 keep working. Read "Changed" if you style the generated 
 
 ### Changed
 
-- `kinetik.js` grew from 19 KB to 36 KB, with gzip from 6 KB to 12 KB. Most of it is for the points below and under "Fixed".
+- `kinetik.js` grew from 19 KB to 51 KB, with gzip from 6 KB to 16 KB. Most of it is for the points below and under "Fixed".
 - `Kinetik.reveal(element)` also reveals what waits inside the element. It starts the effect; the reference of 1.1.0 wrongly said that it jumps to the end.
 - The spans that `split`, `count` and `scramble` create exist only while the effect runs. Afterwards the element holds its own text again: searching, copying and translating the page work, and a framework finds the nodes it made.
 - Elements wait with the class `kx-wait`. Whatever the script has not set up stays visible.
@@ -28,7 +28,7 @@ The attributes of 1.1.0 keep working. Read "Changed" if you style the generated 
 - `magnetic`, `tilt` and `parallax` make an inline element, a link for example, `inline-block`, because browsers do not move inline elements.
 - `split` shows a headline with a gradient in its letters, underlined text and vertical text as one piece.
 - `count` reads `1.000` in the language of the page: a thousand in German or Turkish, one in English or without a `lang` attribute.
-- `marquee` makes as many copies as the box needs, measures itself again when fonts or images arrive late, runs at the same speed on 60 Hz and 120 Hz screens and rests while it is off the screen. Its copies follow the row when the page changes it, and a click on a copy counts.
+- `marquee` makes as many copies as the box needs, measures itself again when fonts or images arrive late, runs at the same speed on 60 Hz and 120 Hz screens and rests while it is off the screen. Its copies follow the row when the page changes it, and a click on a copy counts. It needs exactly one child, the row.
 - The pause switch stops every endless animation of the page and no longer holds entrances.
 - All twelve scenes and the gallery were reworked: readable on phones, tablets and landscape phones, one main heading each, enough contrast. The links of the gallery work; those of the scenes are placeholders.
 - White text has at least 4.5:1 on every background except `horizon`, from 375 to 2560 px wide.

@@ -52,8 +52,8 @@ On a slow connection the text is there before the script, so a headline can be s
 
 | File | Size | With gzip |
 | --- | --- | --- |
-| `kinetik.js` | 36 KB | 12 KB |
-| `kinetik.css` | 7.8 KB | 2.6 KB |
+| `kinetik.js` | 51 KB | 16 KB |
+| `kinetik.css` | 8.3 KB | 2.9 KB |
 | `backgrounds.css` | 4.2 KB | 1.6 KB |
 
 ## What you can rely on

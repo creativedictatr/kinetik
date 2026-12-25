@@ -26,7 +26,7 @@ Markup, options and styles for every effect. Options are read when the element i
 
 - `<em>`, `<strong>`, `<br>` and links inside the heading keep working.
 - Emoji, accented letters, joined scripts such as Arabic, and words with a no-break space stay whole.
-- A headline with a gradient in its letters (`background-clip: text`), underlined text and vertical text appear as one piece, because the look would not survive the cutting.
+- A headline with a gradient in its letters (`background-clip: text`), underlined text and vertical text appear as one piece, because the look would not survive the cutting. If the gradient belongs to an element around the headline, the headline is simply there.
 - One heading or one short line per element, not a paragraph.
 
 ### stagger
@@ -138,7 +138,7 @@ The box has exactly one child, the row with the items. The row is copied until t
 
 - It stops while the pointer is over it or something in it has the focus, and rests off the screen. The pointer on the pause button does not count, so that Play works at once.
 - The copies follow the original: when the page changes the row, a price for example, they show the new one, and a click on a copy counts as a click on the original.
-- The pause button is called "Pause motion" for screen readers. On a page in another language use your own button.
+- The pause button is called "Pause motion" for screen readers. On a page in another language use your own button. The row fades out in front of it, unless the box has a background or a border or is lower than 32 px.
 - A row with text only is read as one list. A row with links, images or buttons is read as it is, once, and a link that gets the focus is brought into view.
 - Without JavaScript, and with reduced motion, the row stands still and nothing is cut off.
 
@@ -229,9 +229,9 @@ Kinetik.pause()            // stop all endless motion; Kinetik.play() goes on
 Kinetik.version            // "1.2.0"
 ```
 
-`init` and `destroy` without an argument mean the whole page. `null` does not: it changes nothing and the console says so.
+Without an argument `init`, `destroy` and `reveal` mean the whole page. `null` does not: it changes nothing and the console says so.
 
-The console says so when an effect cannot work: a name that does not exist, a ticker without its row, a `count` without a number, a `draw` without lines, a text effect without text. The element then stays as it is, readable.
+The console says so, once for each element, when an effect cannot work: a name that does not exist, a ticker without its row, a `count` without a number, a `draw` without lines, a text effect without text. The element then stays as it is, readable. It also names a `data-kx-mode` that does not exist; `rise` is used instead.
 
 ## Slow connections
 
