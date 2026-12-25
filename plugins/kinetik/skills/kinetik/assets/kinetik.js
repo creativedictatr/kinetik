@@ -21,6 +21,7 @@
   var RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/, LTR = /[A-Za-z\u00aa-\u02b8\u0370-\u058f\u0900-\u1fff\u2c00-\ud7ff]/;
   var JOINED = /[\u0600-\u08ff\ufb50-\ufdff\ufe70-\ufeff]/;   // Arabic letters change shape next to each other
   var SCRAMBLE_GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&*+=<>/';
+  var styles = new WeakMap();   // the style attribute an element had before the first custom property of ours
   var FRAME = 1000 / 60;   // the smoothing constants below were tuned at 60 Hz
 
   var state = {
@@ -51,10 +52,25 @@
     el.setAttribute(name, value);
     undo.push(function () { if (old === null) el.removeAttribute(name); else el.setAttribute(name, old); });
   }
+  // The effects steer the CSS with custom properties in the style attribute. A browser writes that whole attribute anew when
+  // one property changes, Safari even turns "font: …" into twenty properties. So its text is kept until ours are gone.
+  function keep(el) { if (!styles.has(el)) styles.set(el, el.getAttribute('style')); }
+  function set(el, name, value) {
+    keep(el);
+    el.style.setProperty('--kx-' + name, value);
+  }
   // Takes our custom properties off an element, and an attribute that is empty because of it.
   function unset(el, names) {
+    var old = styles.get(el), same = doc.createElement('i');
     names.forEach(function (v) { el.style.removeProperty('--kx-' + v); });
     ['style', 'class'].forEach(function (a) { if (el.getAttribute(a) === '') el.removeAttribute(a); });
+    if (old && old !== el.getAttribute('style')) {   // the same style in other words, or has the page changed it meanwhile?
+      same.setAttribute('style', old);
+      same.style.setProperty('--kx-i', '0');
+      same.style.removeProperty('--kx-i');
+      if ((same.getAttribute('style') || '') === (el.getAttribute('style') || '')) el.setAttribute('style', old);
+    }
+    if (!/--kx-/.test(el.getAttribute('style'))) styles.delete(el);
   }
 
   /* ---------- text ---------- */
@@ -203,16 +219,30 @@
   // no letter jumps and no line breaks elsewhere when the boxes become a text again.
   function respace(el, units, rtl) {
     if (getComputedStyle(el).whiteSpace !== 'normal') return;
-    var own = el.style.whiteSpace;
-    el.style.whiteSpace = 'nowrap';   // measured in one line, or a lost kerning could already have broken it elsewhere
-    var now = units.map(function (u) { return u.el.getBoundingClientRect(); });
-    el.style.whiteSpace = own;
+    function rect(n) { return n.getBoundingClientRect(); }
     function start(r) { return rtl ? -r.right : r.left; }
+    var own = el.style.whiteSpace, ends = null;
+    el.style.whiteSpace = 'nowrap';   // measured in one line, or a lost kerning could already have broken it elsewhere
+    var now = units.map(function (u) { return rect(u.el); }), eyes = units.map(function (u) { return rect(u.eye); });
+    // Safari gives the place of a letter in whole pixels, which is too rough. There every piece gets a ruler: the text up to
+    // its end in a box of its own, because the width of a box is exact.
+    if (units.some(function (u, i) { return u.was.width - now[i].width > 0.05; })) {
+      var rulers = units.map(function (u) {
+        var ruler = doc.createElement('kx-w');
+        ruler.style.position = 'absolute';
+        ruler.style.whiteSpace = 'pre';
+        ruler.textContent = u.upto.replace(/[ \t\r\n\f]+/g, ' ');
+        return u.eye.appendChild(ruler);
+      });
+      ends = rulers.map(function (r) { return rect(r).width; });
+      rulers.forEach(function (r) { r.remove(); });
+    }
+    el.style.whiteSpace = own;
     units.forEach(function (u, i) {
-      if (!i) return;
-      var a = units[i - 1].was, b = u.was;
-      if (Math.abs(a.bottom - b.bottom) > Math.max(a.height, b.height) / 2) return;   // it starts a new line
-      var gap = start(b) - start(a) - (start(now[i]) - start(now[i - 1]));
+      var a = units[i - 1], first = !a || a.eye !== u.eye, gap;
+      if (a && Math.abs(a.was.bottom - u.was.bottom) > Math.max(a.was.height, u.was.height) / 2) return;   // it starts a new line
+      if (ends) gap = ends[i] - now[i].width - (first ? 0 : ends[i - 1] - now[i - 1].width) - start(now[i]) + start(first ? eyes[i] : now[i - 1]);
+      else gap = a ? start(u.was) - start(a.was) - start(now[i]) + start(now[i - 1]) : 0;
       if (Math.abs(gap) > 0.01) u.el.style.marginInlineStart = gap.toFixed(2) + 'px';
     });
   }
@@ -237,24 +267,26 @@
         }) };
       });
       texts.forEach(function (t) {
-        var eye = stage(el, t.node);
+        var eye = stage(el, t.node), before = '';
         eye.textContent = '';
         t.parts.forEach(function (part) {
-          if (!part.units.length) { eye.appendChild(doc.createTextNode(part.text)); return; }
+          if (!part.units.length) { eye.appendChild(doc.createTextNode(part.text)); before += part.text; return; }
           var word = doc.createElement('kx-w');   // custom tags: host CSS like `h1 span {}` cannot reach them
           word.className = 'kx-w';
           part.units.forEach(function (unit) {
             unit.el = doc.createElement('kx-u');
             unit.el.className = 'kx-u';
             unit.el.textContent = unit.text;
-            unit.el.style.setProperty('--kx-i', String(units.length));
+            unit.eye = eye;
+            unit.upto = before += unit.text;   // the text from the start of its node to its end
+            set(unit.el, 'i', String(units.length));
             word.appendChild(unit.el);
             units.push(unit);
           });
           eye.appendChild(word);
         });
       });
-      el.style.setProperty('--kx-step', step + 'ms');
+      set(el, 'step', step + 'ms');
       el.classList.add('kx-split--' + mode);
       el.__kx.staged.push(function () { el.classList.remove('kx-split--' + mode); unset(el, ['step']); });
       respace(el, units, rtl);
@@ -266,8 +298,8 @@
   function setupStagger(el) {
     observe(el, function () {
       var step = num(el, 'stagger', 80), kids = list(el.children);
-      kids.forEach(function (kid, i) { kid.style.setProperty('--kx-i', String(i)); });
-      el.style.setProperty('--kx-step', step + 'ms');
+      kids.forEach(function (kid, i) { set(kid, 'i', String(i)); });
+      set(el, 'step', step + 'ms');
       el.__kx.staged.push(function () { kids.forEach(function (kid) { unset(kid, ['i']); }); unset(el, ['step']); });
       return revealTime(el) + step * kids.length + 60;
     });
@@ -344,11 +376,11 @@
           var m = shape.getScreenCTM();
           if (m) len *= Math.max(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d));
         }
-        shape.style.setProperty('--kx-len', String(Math.ceil(len)));
-        shape.style.setProperty('--kx-i', String(i));
+        set(shape, 'len', String(Math.ceil(len)));
+        set(shape, 'i', String(i));
         shape.classList.add('kx-stroke');
       });
-      el.style.setProperty('--kx-step', step + 'ms');
+      set(el, 'step', step + 'ms');
       // the dashes are a tool of the reveal: afterwards a dashed line has its own again
       el.__kx.staged.push(function () {
         shapes.forEach(function (shape) { shape.classList.remove('kx-stroke'); unset(shape, ['len', 'i']); });
@@ -367,12 +399,12 @@
       if (reduced()) return;
       var r = el.getBoundingClientRect(), now = (getComputedStyle(el).translate || '').split(' ').map(parseFloat);
       var x = r.left - (now[0] || 0) + r.width / 2, y = r.top - (now[1] || 0) + r.height / 2;   // its middle without the effect
-      el.style.setProperty('--kx-mx', ((e.clientX - x) * strength).toFixed(2) + 'px');
-      el.style.setProperty('--kx-my', ((e.clientY - y) * strength).toFixed(2) + 'px');
+      set(el, 'mx', ((e.clientX - x) * strength).toFixed(2) + 'px');
+      set(el, 'my', ((e.clientY - y) * strength).toFixed(2) + 'px');
     });
     on(undo, el, 'pointerleave', function () {
-      el.style.setProperty('--kx-mx', '0px');
-      el.style.setProperty('--kx-my', '0px');
+      set(el, 'mx', '0px');
+      set(el, 'my', '0px');
     });
   }
 
@@ -384,15 +416,15 @@
       var r = el.getBoundingClientRect();
       var px = (e.clientX - r.left) / r.width;
       var py = (e.clientY - r.top) / r.height;
-      el.style.setProperty('--kx-rx', ((0.5 - py) * max * 2).toFixed(2) + 'deg');
-      el.style.setProperty('--kx-ry', ((px - 0.5) * max * 2).toFixed(2) + 'deg');
-      el.style.setProperty('--kx-gx', (px * 100).toFixed(1) + '%');
-      el.style.setProperty('--kx-gy', (py * 100).toFixed(1) + '%');
+      set(el, 'rx', ((0.5 - py) * max * 2).toFixed(2) + 'deg');
+      set(el, 'ry', ((px - 0.5) * max * 2).toFixed(2) + 'deg');
+      set(el, 'gx', (px * 100).toFixed(1) + '%');
+      set(el, 'gy', (py * 100).toFixed(1) + '%');
       el.classList.add('kx-tilting');
     });
     on(undo, el, 'pointerleave', function () {
-      el.style.setProperty('--kx-rx', '0deg');
-      el.style.setProperty('--kx-ry', '0deg');
+      set(el, 'rx', '0deg');
+      set(el, 'ry', '0deg');
       el.classList.remove('kx-tilting');
     });
   }
@@ -402,8 +434,8 @@
     var undo = el.__kx.undo;
     on(undo, el, 'pointermove', function (e) {
       var r = el.getBoundingClientRect();
-      el.style.setProperty('--kx-sx', (e.clientX - r.left).toFixed(0) + 'px');
-      el.style.setProperty('--kx-sy', (e.clientY - r.top).toFixed(0) + 'px');
+      set(el, 'sx', (e.clientX - r.left).toFixed(0) + 'px');
+      set(el, 'sy', (e.clientY - r.top).toFixed(0) + 'px');
       el.classList.add('kx-lit');
     });
     on(undo, el, 'pointerleave', function () { el.classList.remove('kx-lit'); });
@@ -436,6 +468,7 @@
   // element's own transform stays.
   function setupParallax(el) {
     var speed = num(el, 'speed', 0.2), own = el.style.translate, shift = 0, next = 0;
+    keep(el);
     follow(el, function (f) {
       if (f.still) { next = 0; return; }
       var r = el.getBoundingClientRect();
@@ -456,7 +489,7 @@
     var last;
     follow(el, function () {}, function (f) {
       var p = f.max > 0 ? Math.max(0, Math.min(1, f.y / f.max)).toFixed(4) : '0';
-      if (p !== last) el.style.setProperty('--kx-p', last = p);
+      if (p !== last) set(el, 'p', last = p);
     });
   }
 
@@ -499,7 +532,7 @@
     // On a right-to-left page the copies stand to the left of the original, so the row starts one round further right.
     function place() {
       var m = width ? ((offset % width) + width) % width : 0;
-      el.style.setProperty('--kx-x', ((left ? -m : m - width) + (rtl ? width : 0)).toFixed(2) + 'px');
+      set(el, 'x', ((left ? -m : m - width) + (rtl ? width : 0)).toFixed(2) + 'px');
     }
     // WCAG 2.2.2: motion that runs on its own for more than 5 s needs a way to stop it.
     on(undo, el, 'pointerenter', function () { hover = true; });

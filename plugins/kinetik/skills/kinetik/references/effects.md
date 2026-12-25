@@ -212,4 +212,4 @@ An effect name that does not exist is reported in the console and changes nothin
 
 ## Browsers
 
-Kinetik uses CSS and script features that current Chrome, Edge, Firefox and Safari have. The scenes need container queries (Chrome 105, Firefox 110, Safari 16 or newer). In an older browser the content is still there, without the effect.
+Kinetik works in current Chrome, Edge, Firefox and Safari. Every change is tested in Chromium, Firefox and WebKit, the engine of Safari. The scenes need container queries (Chrome 105, Firefox 110, Safari 16 or newer). In an older browser the content is still there, without the effect.

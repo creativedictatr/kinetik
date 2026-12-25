@@ -122,15 +122,22 @@ test('text that the page changes itself stays changed', async t => {
 
 /* ---------- split ---------- */
 
-const TEXTS = `<h1 id="a" data-kx="split" style="font: 700 60px / 1 serif; width: 600px;">AVATAR Type <em>To</em> <small style="font-size: 20px;">small</small> Way</h1>
-  <h2 id="b" data-kx="split" data-kx-mode="chars" style="font: 700 60px / 1 serif; width: 600px;">AVATAR Type To Wave</h2><p id="s" data-kx="scramble">Decode <a href="#x">this</a> now</p><p id="c" data-kx="count">$<em>12,400</em> saved</p>
-  <ul id="u" data-kx="stagger"><li>a</li><li style="color: red;">b</li></ul><svg id="d" data-kx="draw" viewBox="0 0 9 9" width="90"><path d="M0 0L9 9" stroke="#000"></path></svg>`;
-const wordBoxes = page => page.evaluate(() => [...document.querySelectorAll('h1,h2')].flatMap(h => {
+const TEXTS = `<h1 id="a" data-kx="split" style="font:700 60px/1 serif;width:600px">AVATAR Type <em>To</em> <small style="font-size:20px">small</small> Way</h1>
+  <h2 id="b" data-kx="split" data-kx-mode="chars" style="font:700 60px/1 serif;width:600px">AVATAR Type To Wave</h2><p id="s" data-kx="scramble">Decode <a href="#x">this</a> now</p><p id="c" data-kx="count">$<em>12,400</em> saved</p>
+  <ul id="u" data-kx="stagger"><li>a</li><li style="color:red">b</li></ul><svg id="d" data-kx="draw" viewBox="0 0 9 9" width="90"><path d="M0 0L9 9" stroke="#000"></path></svg>`;
+// Where every letter stands: [letter, x, y, x of its box when a box starts with it]. Safari gives the place of a letter in whole
+// pixels, rounded down, but the place of a box exactly.
+const letters = page => page.evaluate(() => [...document.querySelectorAll('h1,h2')].flatMap(h => {
   const w = document.createTreeWalker(h, NodeFilter.SHOW_TEXT), out = [];
-  while (w.nextNode()) { if (w.currentNode.parentElement.closest('kx-sr')) continue;
-    for (const c of w.currentNode.nodeValue.matchAll(/\S/g)) { const r = document.createRange(); r.setStart(w.currentNode, c.index); r.setEnd(w.currentNode, c.index + 1); const b = r.getBoundingClientRect(); out.push([c[0], b.left, b.top]); } }
+  while (w.nextNode()) {
+    const n = w.currentNode, box = n.parentElement.closest('kx-u');
+    if (n.parentElement.closest('kx-sr')) continue;
+    for (const c of n.nodeValue.matchAll(/\S/g)) { const r = document.createRange(); r.setStart(n, c.index); r.setEnd(n, c.index + 1); const b = r.getBoundingClientRect(); out.push([c[0], b.left, b.top, box && c.index === 0 ? box.getBoundingClientRect().left : null]); }
+  }
   return out;
 }));
+const moves = ([, x, y, exact], after) => Math.abs(y - after[2]) > 1 ||
+  (engine === 'webkit' ? exact !== null && (exact - after[1] < -0.05 || exact - after[1] > 1.05) : Math.abs(x - after[1]) > 0.6);
 
 test('an effect changes the content only while it runs, then the page has its own nodes back', async t => {
   const page = await open(t, '<main></main>');
@@ -154,21 +161,21 @@ test('letters stand in the same place during the reveal and after it', async t =
   const page = await open(t, TEXTS, { css: ':root{--kx-dur:200ms}' });
   await page.waitForFunction(() => document.querySelectorAll('h1 kx-u, h2 kx-u').length > 10, null, { polling: 5 });
   await page.addStyleTag({ content: '.kx-u{transition:none !important}' });   // the last frame of the movement
-  const during = await wordBoxes(page);
+  const during = await letters(page);
   await page.waitForFunction(() => !document.querySelector('kx-u'));
-  const after = await wordBoxes(page);
+  const after = await letters(page);
   assert.equal(during.length, after.length);
-  during.forEach(([c, x, y], i) => assert.ok(Math.abs(x - after[i][1]) < 0.6 && Math.abs(y - after[i][2]) < 0.6, `"${c}" (${i}) moves from ${x.toFixed(1)}/${y.toFixed(1)} to ${after[i][1].toFixed(1)}/${after[i][2].toFixed(1)}`));
+  during.forEach((d, i) => assert.ok(!moves(d, after[i]), `"${d[0]}" (${i}) moves from ${d.slice(1)} to ${after[i].slice(1, 3)}`));
 });
 
-test('lines break at the same words during the reveal and after it', async t => {
+for (const mode of ['rise', 'chars']) test(`lines break at the same words during the reveal and after it: ${mode}`, async t => {
   const text = 'Typography that Teases: We Tune To Every Voyage <em>AVA</em> Takes, You Know Why Today', widths = Array.from({ length: 24 }, (_, i) => 330 + i * 17);
-  const page = await open(t, widths.map((w, i) => `<h2 data-kx="split" style="font:700 40px/1 serif;margin:0;text-align:${['left', 'center'][i % 2]};width:${w}px">${text}</h2>`).join(''), { viewport: { width: 1000, height: 9000 } });
+  const page = await open(t, widths.map((w, i) => `<h2 data-kx="split" data-kx-mode="${mode}" style="font:700 40px/1 serif;margin:0;text-align:${['left', 'center'][i % 2]};width:${w}px">${text}</h2>`).join(''), { viewport: { width: 1000, height: 9000 } });
   await seenAll(page);
   await page.addStyleTag({ content: '.kx-u{transition:none !important}' });
-  const during = await wordBoxes(page);
+  const during = await letters(page);
   await page.waitForFunction(() => !document.querySelector('kx-u'));
-  const after = await wordBoxes(page), moved = during.filter(([, x, y], i) => Math.abs(y - after[i][2]) > 1 || Math.abs(x - after[i][1]) > 0.6);
+  const after = await letters(page), moved = during.filter((d, i) => moves(d, after[i]));
   assert.equal(moved.length, 0, `${moved.length} of ${during.length} letters move at the end`);
 });
 

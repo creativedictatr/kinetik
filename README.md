@@ -46,7 +46,7 @@ To see everything move, open `index.html` from the download in your browser. It 
 
 | File | Size | With gzip |
 | --- | --- | --- |
-| `kinetik.js` | 34 KB | 11 KB |
+| `kinetik.js` | 36 KB | 12 KB |
 | `kinetik.css` | 7.5 KB | 2.5 KB |
 | `backgrounds.css` | 3.9 KB | 1.5 KB |
 
@@ -62,7 +62,7 @@ Each line is checked by a test in [`tests/`](tests).
 - **The text in the scenes and the gallery has enough contrast** (WCAG AA), measured on the finished picture on desktop and phone.
 - **Nothing is loaded from elsewhere**, and the effects work under a strict content security policy.
 
-The tests run in Chromium. Firefox and Safari are not tested automatically; the features used are in all current browsers.
+The tests run in Chromium, Firefox and WebKit, the engine of Safari, for every change. The contrast is measured in Chromium. Real phones are not part of it.
 
 ## Use it with Claude
 

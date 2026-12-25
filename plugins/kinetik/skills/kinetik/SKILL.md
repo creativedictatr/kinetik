@@ -6,7 +6,7 @@ license: MIT
 
 # Kinetik
 
-Kinetik is a small motion layer for plain HTML. One attribute, `data-kx="<effect>"`, turns an effect on, and deleting the attribute turns it off. The files are `assets/kinetik.js` (34 KB, 11 KB with gzip), `assets/kinetik.css` and, for backgrounds, `assets/backgrounds.css`.
+Kinetik is a small motion layer for plain HTML. One attribute, `data-kx="<effect>"`, turns an effect on, and deleting the attribute turns it off. The files are `assets/kinetik.js` (36 KB, 12 KB with gzip), `assets/kinetik.css` and, for backgrounds, `assets/backgrounds.css`.
 
 Motion should help a reader notice the right thing in the right order. A page where everything moves is worse than a page where nothing does.
 

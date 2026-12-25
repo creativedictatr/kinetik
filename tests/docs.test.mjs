@@ -61,7 +61,7 @@ test('the file sizes in README.md and SKILL.md are right', () => {
   assert.equal(rows.length, 3);
   for (const [, file, raw, packed] of rows) {
     const data = readFileSync(path.join(skill, 'assets', file));
-    for (const [said, real] of [[raw, data.length], [packed, gzipSync(data, { level: 9 }).length]]) assert.ok(Math.abs(said * 1000 / real - 1) < 0.05, `${file}: ${said} KB in README.md, ${real} bytes on disk`);
+    for (const [said, real] of [[raw, data.length], [packed, gzipSync(data, { level: 9 }).length]]) assert.ok(Math.abs(said * 1000 - real) <= (said.includes('.') ? 50 : 500), `${file}: ${said} KB in README.md, ${real} bytes on disk`);
   }
   const [, raw, packed] = SKILL.match(/`assets\/kinetik\.js` \((\d+) KB, (\d+) KB with gzip\)/);
   assert.deepEqual([raw, packed], [rows[0][2], rows[0][3]]);
