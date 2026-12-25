@@ -365,12 +365,13 @@
   }
 
   // Some looks do not survive being cut into boxes: 2 is a gradient that shines through the letters, 1 a line that runs
-  // under them, vertical text, text in columns, or a large first letter.
-  function uncut(el) {
+  // under them, vertical text, text in columns of its own, or a large first letter.
+  function uncut(el, own) {
     var s = getComputedStyle(el), first = getComputedStyle(el, '::first-letter');
     return /text/.test(s.webkitBackgroundClip || s.backgroundClip) ? 2 :
       !/none/.test(s.textDecorationLine) || !/^horizontal/.test(s.writingMode) ||
-      s.columnCount !== 'auto' || s.columnWidth !== 'auto' || first && first.fontSize && first.fontSize !== s.fontSize ? 1 : 0;
+      own && (s.columnCount !== 'auto' || s.columnWidth !== 'auto') ||
+      first && (first.fontSize && first.fontSize !== s.fontSize || /\d/.test(first.initialLetter || first.webkitInitialLetter)) ? 1 : 0;
   }
   // Adds a way to the place the page gives an element, and leaves that place, its style and its transitions alone.
   function glide(el, from, to, time) {
@@ -386,7 +387,7 @@
       var around = [];
       for (var p = el.parentElement; p; p = p.parentElement) around.push(p);
       if (around.some(function (n) { return uncut(n) === 2; })) return 0;   // a part that moves would leave the gradient around it
-      if (around.concat(el, list(el.querySelectorAll('*'))).some(uncut)) {   // it appears as one piece
+      if (around.some(function (n) { return uncut(n); }) || [el].concat(list(el.querySelectorAll('*'))).some(function (n) { return uncut(n, true); })) {   // it appears as one piece
         var time = revealTime(el), rise = glide(el, '0 .4em', '0 0', time), fade = el.animate([{ opacity: 0 }, {}], { duration: time, easing: curve(el) });
         el.__kx.staged.push(function () { rise.cancel(); fade.cancel(); });
         return time;
@@ -780,6 +781,13 @@
     var left = str(el, 'direction', 'left') !== 'right';
     var sizes, fade = '', width = 0, room = 0, rtl = false, offset = 0, boost = 0, hover = false, focus = false, seen = true;
 
+    // True when there is something in the row that a visitor fills in or that is sent with a form.
+    function asks(row) {
+      return [row].concat(list(row.querySelectorAll('*'))).some(function (n) {
+        var made = global.customElements && customElements.get(n.localName);
+        return n.matches('input:not([type=button],[type=submit],[type=reset],[type=image]),select,textarea') || n.isContentEditable || made && made.formAssociated;
+      });
+    }
     function fill() {
       var need = Math.min(100, Math.max(least, width ? Math.ceil(room / width) + 1 : 0));
       if (copies.length + 1 < need) ours(function () {
@@ -796,17 +804,20 @@
       if (track.parentNode !== el) track = list(el.children).filter(function (n) { return n !== btn; })[0];
       if (!track) { track = doc.createElement('div'); return; }   // the page has taken its row away
       watch();
+      var fields = asks(track);
+      if (btn) btn.hidden = fields;
+      if (fields) {   // what is typed into a copy would be lost, or sent once per copy
+        warn(el, 'a ticker with form fields stands still, because its copies cannot be filled in');
+        el.removeAttribute('data-kx-run');
+        return;
+      }
       // copies are for the eye only: silent for readers, out of the tab order, and without a second set of ids
       master = track.cloneNode(true);
       plain(master);
       master.setAttribute('aria-hidden', 'true');
       master.classList.add('kx-copy');
       [master].concat(list(master.querySelectorAll('[id]'))).forEach(function (n) { n.removeAttribute('id'); });
-      // Fields in a copy belong to no form: they are not sent, not checked, and take no choice from the real ones.
-      list(master.querySelectorAll('input,select,textarea,button,output,fieldset,object')).forEach(function (n) {
-        n.removeAttribute('name');
-        n.setAttribute('form', '');
-      });
+      list(master.querySelectorAll('label[for]')).forEach(function (n) { n.removeAttribute('for'); });
       list(master.querySelectorAll(FOCUSABLE)).forEach(function (n) { n.setAttribute('tabindex', '-1'); });
       // Links, images and controls stay in the original track for readers and keyboards; only a text ticker
       // is swapped for a twin, so its items are read once as a list ("a, b, c") instead of run together.
@@ -880,8 +891,8 @@
       sight.observe(el);
       undo.push(function () { sight.disconnect(); });
     }
-    build();
     setAttr(undo, el, 'data-kx-run', '');   // an attribute, because frameworks rewrite the class attribute
+    build();
 
     follow(el, function (f) {
       if (f.still || room || !copies.length) return;

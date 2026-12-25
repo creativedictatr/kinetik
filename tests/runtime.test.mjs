@@ -518,18 +518,33 @@ test('copies of a ticker do not repeat ids', async t => {
   assert.deepEqual(await page.evaluate(() => ['track', 'logo'].map(i => document.querySelectorAll('#' + i).length)), [1, 1]);
 });
 
-test('form fields in the copies of a ticker are not sent and take no choice away', async t => {
-  const row = '<input type="radio" name="size" value="L" checked><input name="mail" value="a@b.c"><input required>';
-  const page = await open(t, `<form id="f"><div data-kx="marquee"><div>${row}</div></div></form><div data-kx="marquee" id="loose"><div>${row}</div></div>`);
-  const state = () => page.evaluate(() => [
-    new URLSearchParams(new FormData(document.getElementById('f'))).toString(),
-    document.querySelectorAll('.kx-copy input').length > 0,
-    [...document.getElementById('f').elements].filter(e => e.tagName === 'INPUT').length,
-    document.querySelector('#loose > :not(.kx-copy) input').checked,
-  ]);
-  assert.deepEqual(await state(), ['size=L&mail=a%40b.c', true, 3, true]);
-  await page.evaluate(() => Kinetik.destroy());
-  assert.deepEqual(await state(), ['size=L&mail=a%40b.c', false, 3, true]);
+for (const [name, field] of Object.entries({
+  radio: '<input type="radio" name="size" value="L" checked>', text: '<input name="mail" value="a@b.c">', hidden: '<input type="hidden" name="id" value="7">',
+  select: '<select name="size"><option>L</option></select>', textarea: '<textarea name="note">Hi</textarea>', editable: '<b contenteditable="true">Edit me</b>', 'custom element': '<x-field></x-field>',
+})) test(`a ticker with a form field stands still and leaves the form alone: ${name}`, async t => {
+  const page = await open(t, `<script>customElements.define('x-field', class extends HTMLElement {
+      static formAssociated = true;
+      constructor() { super(); this.attachInternals().setFormValue('7'); }
+    })</script><form id="f"><div data-kx="marquee"><div>Join us ${field} <button>Sign up</button></div></div></form>
+    <form id="bare"><div data-kx="marquee">${field}</div></form>`);
+  const sent = () => page.evaluate(() => ['f', 'bare'].map(id => new URLSearchParams(new FormData(document.getElementById(id))).toString()));
+  const before = await page.evaluate(() => { Kinetik.destroy(); return true; }) && await sent();
+  await page.evaluate(() => { Kinetik.init(); }); await frames(page);
+  assert.deepEqual(await sent(), before);
+  assert.deepEqual(await page.evaluate(() => [document.querySelectorAll('.kx-copy').length, document.querySelectorAll('[data-kx-run]').length, [...document.querySelectorAll('.kx-pause')].filter(b => b.offsetWidth).length]), [0, 0, 0]);
+});
+
+test('a ticker stops when a form field comes into its row, and goes on when it leaves', async t => {
+  const page = await open(t, TICKER);
+  const copies = () => page.evaluate(() => [document.querySelectorAll('.kx-copy').length > 0, document.querySelectorAll('[data-kx-run]').length]);
+  await frames(page);
+  assert.deepEqual(await copies(), [true, 1]);
+  await page.evaluate(() => document.querySelector('[data-kx="marquee"] > :not(.kx-sr):not(.kx-copy)').insertAdjacentHTML('beforeend', '<input id="late">'));
+  await frames(page);
+  assert.deepEqual(await copies(), [false, 0]);
+  await page.evaluate(() => document.getElementById('late').remove());
+  await frames(page); await frames(page);
+  assert.deepEqual(await copies(), [true, 1]);
 });
 
 test('scrolling speeds the ticker up equally on 60 Hz and 120 Hz screens', async t => {
@@ -891,6 +906,13 @@ test('magnetic, tilt and parallax work on an inline element, and only there set 
   await page.evaluate(() => Kinetik.destroy());
   assert.deepEqual(await display(), Array(4).fill('inline'));
   assert.equal(await page.$eval('p', e => e.outerHTML), body.slice(0, body.indexOf('</p>') + 4));
+});
+
+test('a headline in a card between columns is still cut, and one with `initial-letter` is not', async t => {
+  const page = await open(t, '<div style="columns:3"><h2 id="card" data-kx="split">Three words here</h2></div><h2 id="cap" data-kx="split">Large first letter</h2>', { css: SLOW + '#cap::first-letter{initial-letter:2}' });
+  await seenAll(page); await frames(page);
+  const knows = await page.evaluate(() => CSS.supports('initial-letter: 2'));
+  assert.deepEqual(await page.evaluate(() => ['card', 'cap'].map(id => document.querySelectorAll(`#${id} kx-u`).length)), [3, knows ? 0 : 3]);
 });
 
 test('a headline that cannot be cut into boxes appears as one piece', async t => {
