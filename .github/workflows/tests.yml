@@ -34,6 +34,12 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run test:runtime
+      - name: npm run test:examples
+        if: ${{ !cancelled() }}
+        run: npm run test:examples
+      - name: npm run test:shapes
+        if: ${{ !cancelled() }}
+        run: npm run test:shapes
       - name: npm run test:smoke
         if: ${{ !cancelled() }}
         run: npm run test:smoke
@@ -52,7 +58,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - run: npm run test:docs
+      - run: npm run lint
+      - name: npm run test:docs
+        if: ${{ !cancelled() }}
+        run: npm run test:docs
       - run: unzip -t dist/kinetik-skill.zip
       - run: npx --yes @anthropic-ai/claude-code@2.1.358 plugin validate .
       - run: npx --yes @anthropic-ai/claude-code@2.1.358 plugin validate plugins/kinetik

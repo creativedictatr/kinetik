@@ -83,9 +83,12 @@ html.kx-reduced .kx-pause { display: none; }   /* nothing moves, nothing to paus
 
 /* ambient shapes (CSS only) --------------------------------------------- */
 .kx-blob { aspect-ratio: 1; border-radius: 39% 61% 72% 28% / 49% 45% 55% 51%; background: conic-gradient(#ff946d, #ba7bff, #e9c4ff, #ff946d); animation: kx-blob 13s ease-in-out infinite alternate; }
-.kx-orbit { aspect-ratio: 1; border-radius: 50%; border: clamp(14px, 4vw, 60px) solid #ff7eb3; box-shadow: 0 0 90px #fd75cd6b; animation: kx-orbit 12s ease-in-out infinite alternate; }
-.kx-eq { display: flex; align-items: center; gap: 1%; height: 100%; }
-.kx-eq > span { flex: 1; height: var(--h, 50%); border-radius: 99px; background: linear-gradient(#fc9cbb, #fa3678); box-shadow: 0 0 18px #f43b75a4; transform-origin: center bottom; animation: kx-eq 1.6s ease-in-out infinite alternate; animation-delay: calc(var(--i, 0) * -0.11s); }
+.kx-orbit { aspect-ratio: 1; border-radius: 50%; background: radial-gradient(closest-side, transparent 78%, #ff7eb3 calc(78% + 1px)); box-shadow: 0 0 90px #fd75cd6b; animation: kx-orbit 12s ease-in-out infinite alternate; }
+/* The bars fill the height of the box around them. Where it has none, ::before makes the row 60px high. */
+.kx-eq { display: grid; grid: minmax(0, 1fr) / auto-flow minmax(0, 1fr); align-items: center; gap: 1%; height: 100%; }
+.kx-eq::before { content: ""; width: 0; height: 60px; max-height: 100%; }
+.kx-eq::before, .kx-eq > :first-child { grid-area: 1 / 1; }
+.kx-eq > span { height: var(--h, 50%); border-radius: 99px; background: linear-gradient(#fc9cbb, #fa3678); box-shadow: 0 0 18px #f43b75a4; transform-origin: center bottom; animation: kx-eq 1.6s ease-in-out infinite alternate; animation-delay: calc(var(--i, 0) * -0.11s); }
 @keyframes kx-blob { to { border-radius: 60% 40% 41% 59% / 49% 36% 64% 51%; transform: rotate(25deg) translate(2%, 2%); } }
 @keyframes kx-orbit { from { transform: rotate(-24deg) scaleX(.6); } to { transform: translate(6%, 5%) rotate(25deg) scaleX(.68); } }
 @keyframes kx-eq { to { transform: scaleY(.35); } }

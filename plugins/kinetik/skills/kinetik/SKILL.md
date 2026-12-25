@@ -6,7 +6,7 @@ license: MIT
 
 # Kinetik
 
-Kinetik is a small motion layer for plain HTML. One attribute, `data-kx="<effect>"`, turns an effect on, and deleting the attribute turns it off. The files are `assets/kinetik.js` (36 KB, 12 KB with gzip), `assets/kinetik.css` and, for backgrounds, `assets/backgrounds.css`.
+Kinetik is a small motion layer for plain HTML. One attribute, `data-kx="<effect>"`, turns an effect on, and deleting the attribute turns it off. The files are `assets/kinetik.js` (51 KB, 16 KB with gzip), `assets/kinetik.css` and, for backgrounds, `assets/backgrounds.css`.
 
 Motion should help a reader notice the right thing in the right order. A page where everything moves is worse than a page where nothing does.
 
@@ -25,6 +25,8 @@ Use it for marketing pages, product heroes, portfolios, launch pages and editori
 
 3. Put `data-kx` on elements. The script starts by itself when the page has loaded. For content that is added later call `Kinetik.init(container)`.
 
+On a slow connection the text appears before the script does, so a headline can be seen, vanish and come back with its effect. Where that matters, add the snippet under "Slow connections" in `references/effects.md`.
+
 In React, Vue, Svelte, Astro or any page rendered on a server: load the script with the attribute `data-kx-manual`, call `Kinetik.init(element)` when the component is on the page and `Kinetik.destroy(element)` when it leaves. Read "Frameworks" in `references/effects.md` first.
 
 ## Effects
@@ -39,19 +41,21 @@ In React, Vue, Svelte, Astro or any page rendered on a server: load the script w
 | `magnetic` | A button leans toward the pointer | `strength` 0 to 1 (0.35) |
 | `tilt` | A card turns in 3D under the pointer, with a glare | `max` degrees (10) |
 | `spotlight` | A soft light follows the pointer inside a card | colour and size as CSS variables |
-| `parallax` | An element scrolls slower or faster than the page | `speed` (0.2; negative is faster) |
+| `parallax` | An element scrolls slower or faster than the page | `speed` (0.2; negative is faster, 1 is the highest) |
 | `marquee` | An endless ticker that speeds up while the page scrolls | `speed` px per second (60); `direction` `left` or `right` (`left`); `controls="off"` |
 | `progress` | A bar that shows how far the page is scrolled | none |
 
 - One effect per element. To combine two, nest two elements.
 - `magnetic`, `tilt` and `spotlight` need a mouse or trackpad. On touch screens the element simply stands still, so nothing important may depend on them.
-- `draw`, `marquee`, `tilt`, `spotlight` and `progress` need certain markup or styles: read `references/effects.md` before you use them.
+- `draw`, `marquee`, `tilt`, `spotlight` and `progress` need certain markup or styles: read `references/effects.md` before you use them. When an effect cannot work, the console says why and the element stays as it is.
 
 ## Backgrounds
 
 `class="kx-bg kx-bg--<name>"` on a section: `aurora`, `mesh`, `orbit`, `horizon`, `grid`, `spotlight`. They lie behind the content and set no text colour, so set one: `style="color:#fff"`. White text is readable on all of them except `horizon`; the measured contrasts are in `references/effects.md`.
 
-They move without end. A page that uses one needs a pause button:
+`kinetik.css` also has three shapes for decoration: `kx-blob`, `kx-orbit` and `kx-eq`. Give them a width and `aria-hidden="true"`; the markup is under "Shapes" in the reference.
+
+Backgrounds and shapes move without end. A page that uses one needs a pause button:
 
 ```html
 <button type="button" data-kx-pause>Pause motion</button>
@@ -90,7 +94,7 @@ Replace, in this order: title and description, brand name, headline (two short l
 
 ## Rules
 
-- Do not hide `[data-kx]` elements in your own CSS. The script hides what it is going to reveal, and nothing else; without it everything is visible.
+- Do not hide `[data-kx]` elements in your own CSS, apart from the snippet for slow connections. The script hides what it is going to reveal, and nothing else; without it everything is visible.
 - Do not fight reduced motion with `!important` animations of your own. Kinetik stops its motion when the visitor asks for that, also while the page is open.
 - Do not add `aria-label` to text for screen readers. Every text effect takes care of that itself. Keep real headings, `h1` to `h3`, and one `h1` per page.
 - A ticker brings its own pause button, labelled in English. On a page in another language, or when one button should stop everything, put your own `<button type="button" data-kx-pause>` on the page and `data-kx-controls="off"` on the ticker. Never remove the last pause button.

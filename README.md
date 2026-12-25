@@ -11,7 +11,10 @@ One HTML attribute each. Nothing to build, no dependencies, free under the MIT l
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-<p align="center"><img src="media/demo.webp" alt="The gallery page: a headline sharpens word by word, cards rise one after another, a number counts up, a card tilts, backgrounds drift, scenes follow" width="720"></p>
+<p align="center"><picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="media/gallery.png">
+  <img src="media/demo.webp" alt="The gallery page: a headline sharpens word by word, cards rise one after another, a number counts up, a card tilts, backgrounds drift, scenes follow" width="720">
+</picture></p>
 
 ## Quick start
 
@@ -35,32 +38,36 @@ One HTML attribute each. Nothing to build, no dependencies, free under the MIT l
 
 To see everything move, open `index.html` from the download in your browser. It needs no server.
 
+On a slow connection the text is there before the script, so a headline can be seen, vanish and come back with its effect. A [short snippet](plugins/kinetik/skills/kinetik/references/effects.md#slow-connections) for the `<head>` prevents that.
+
 ## What is inside
 
 | | |
 | --- | --- |
 | **11 effects** | `split`, `stagger`, `scramble`, `count`, `draw`, `magnetic`, `tilt`, `spotlight`, `parallax`, `marquee`, `progress` |
 | **6 backgrounds** | `aurora`, `mesh`, `orbit`, `horizon`, `grid`, `spotlight`, in plain CSS |
+| **3 shapes** | `kx-blob`, `kx-orbit`, `kx-eq`: a soft blob, a glowing ring and level meters, for decoration |
 | **12 scenes** | Finished first screens for made-up brands, one HTML file each: studio, live music, infrastructure, finance, travel, data, shop, wellness, architecture, product, restaurant, portfolio |
 | **1 skill** | Tells Claude which effect fits which job, how to put it in and how to check the page |
 
 | File | Size | With gzip |
 | --- | --- | --- |
-| `kinetik.js` | 36 KB | 12 KB |
-| `kinetik.css` | 7.5 KB | 2.5 KB |
-| `backgrounds.css` | 3.9 KB | 1.5 KB |
+| `kinetik.js` | 51 KB | 16 KB |
+| `kinetik.css` | 8.3 KB | 2.9 KB |
+| `backgrounds.css` | 4.2 KB | 1.6 KB |
 
 ## What you can rely on
 
 Each line is checked by a test in [`tests/`](tests).
 
-- **Nothing disappears.** Content is hidden only while the script waits to reveal it. Without JavaScript, when the script fails, and on paper, everything is there.
+- **Nothing disappears.** Content is hidden only while the script waits to reveal it. Without JavaScript, when the script fails, and on paper, everything is there, with the final numbers.
 - **Reduced motion is respected**, also when a visitor turns it on while the page is open. Reveals jump to the end and loops stand still.
 - **Loops can be stopped.** Every ticker brings a pause button, and any button with `data-kx-pause` stops all endless motion on the page.
 - **Screen readers hear the text once**, as you wrote it: a counter as its final number, a ticker as one list.
 - **Your page gets its markup back.** The pieces an effect needs exist only while it runs. `Kinetik.destroy()` leaves the HTML as it was.
-- **The text in the scenes and the gallery has enough contrast** (WCAG AA), measured on the finished picture on desktop and phone.
+- **The text in the scenes and the gallery has enough contrast** (WCAG AA), measured on the finished picture on desktop and phone. So has white text on every background except `horizon`, from 375 to 2560 px wide.
 - **Nothing is loaded from elsewhere**, and the effects work under a strict content security policy.
+- **The examples work.** A test runs every example of this page and of the reference as it is printed.
 
 The tests run in Chromium, Firefox and WebKit, the engine of Safari, for every change. The contrast is measured in Chromium. Real phones are not part of it.
 
