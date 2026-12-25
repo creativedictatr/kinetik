@@ -1,29 +1,32 @@
 # Kinetik effect reference
 
-Markup, options and styling hooks for every `data-kx` effect. Options are read once, when `Kinetik.init()` first sees the element.
+Markup, options and styles for every effect. Options are read when the element is set up or, for reveals, when the effect starts.
 
-Global CSS variables (set on `:root` or any ancestor):
+## Reveals: split, stagger, scramble, count, draw
 
-- `--kx-dur` reveal duration, default `900ms`.
-- `--kx-ease` reveal easing, default `cubic-bezier(.22, 1, .36, 1)`.
+- They wait with the class `kx-wait` until the element comes into view. The lowest 8 % of the screen does not count yet; at the end of the page everything on the screen counts. Then the class is `kx-in`, and `kx-done` when the effect has finished. An element is revealed once and never hidden again.
+- `--kx-dur` (default `900ms`) and `--kx-ease` (default `cubic-bezier(.22, 1, .36, 1)`) set the length and the curve of `split` and `stagger`. Set them on `:root` or on any element.
+- `Kinetik.reveal(element)` starts a reveal at once, for example in a tab or a dialog that opens.
+- The pieces an effect needs are taken away when it ends. The element then holds the text you wrote.
 
-Every reveal effect (`split`, `stagger`, `scramble`, `count`, `draw`) gets the class `kx-in` when it scrolls into view and is never hidden again. An element counts as seen when 15% of it, or a quarter of the viewport's height of it, is on screen, so very tall grids on phones still reveal.
-
-## split
+### split
 
 ```html
 <h1 data-kx="split">Motion that <em>earns</em> the scroll.</h1>
 <h2 data-kx="split" data-kx-mode="blur" data-kx-stagger="80">Focus, word by word.</h2>
-<p class="logo" data-kx="split" data-kx-mode="chars">KINETIK</p>
+<p data-kx="split" data-kx-mode="chars">KINETIK</p>
 ```
 
-- Modes: `rise` (words slide up out of a mask), `blur` (words sharpen in), `chars` (letters rise one by one; best for one or two short words).
-- Inline markup inside the heading (`em`, `strong`, `br`) is preserved. Do not put a link inside a split heading: its words would be `aria-hidden` and the link would lose its accessible name. Keep links outside.
-- The full text goes into a visually hidden `<kx-sr>` twin; the generated `<kx-w>`/`<kx-u>` pieces are `aria-hidden`. A host `aria-label` on a heading is kept and no twin is added.
-- After the last word lands the class `kx-done` is added and the mask is lifted, so `text-shadow` and descenders are not clipped.
-- Do not split very long paragraphs: one heading or one short line per element.
+| Option | Default | |
+| --- | --- | --- |
+| `data-kx-mode` | `rise` | `rise`: words slide up out of the line. `blur`: words sharpen. `chars`: letter by letter, for one or two short words |
+| `data-kx-stagger` | `60`, with `chars` `22` | milliseconds from one piece to the next |
 
-## stagger
+- `<em>`, `<strong>`, `<br>` and links inside the heading keep working.
+- Emoji, accented letters, joined scripts such as Arabic, and words with a no-break space stay whole.
+- One heading or one short line per element, not a paragraph.
+
+### stagger
 
 ```html
 <ul data-kx="stagger" data-kx-stagger="70">
@@ -31,105 +34,182 @@ Every reveal effect (`split`, `stagger`, `scramble`, `count`, `draw`) gets the c
 </ul>
 ```
 
-Direct children fade and rise in order. Works for grids of any length; the delay grows with the child index, so keep lists under about 12 items or lower the stagger.
+The direct children fade in and rise in order. `data-kx-stagger` is `80` milliseconds by default. With more than about twelve children take a smaller number, or the last one comes late.
 
-## scramble
+### scramble
 
 ```html
-<span data-kx="scramble" data-kx-duration="900">A free motion skill</span>
-<a href="#" data-kx="scramble" data-kx-hover>Decode on hover</a>
+<span data-kx="scramble">A free motion library</span>
+<a href="/work" data-kx="scramble" data-kx-hover>See the work</a>
 ```
 
-Text decodes from random glyphs on reveal; with `data-kx-hover` it replays on pointer enter. Uses tabular figures so the width stays stable. Best for short labels, eyebrows and codes, not sentences.
+`data-kx-duration` is `900` milliseconds by default. With `data-kx-hover` the effect repeats whenever the pointer enters. For short labels, not for sentences. Letters have different widths, so a label in a proportional font moves a little; use a monospaced font where that matters.
 
-## count
+### count
 
 ```html
-<strong data-kx="count" data-kx-duration="1400">+148.6%</strong>
-<span data-kx="count">$12,400</span>
+<strong data-kx="count">+148.6%</strong>
+<span data-kx="count" data-kx-duration="2000">1.234,50 €</span>
 ```
 
-Counts the first number in the text up from zero and keeps the prefix, suffix, thousands separators and decimals. Only use figures the user supplied.
+Counts the first number in the text up from zero and ends with the text exactly as you wrote it. `data-kx-duration` is `1400` milliseconds by default. It understands `12,400`, `1.234.567`, `1 234,5`, `1'234'567`, `1,23,45,678`, `0.75`, and signs and units around them. Numbers with more than 15 digits are left alone. Use it only for real figures.
 
-## draw
+### draw
 
 ```html
-<svg data-kx="draw" data-kx-stagger="150" viewBox="0 0 200 60" fill="none" stroke="currentColor" stroke-width="2">
+<svg data-kx="draw" viewBox="0 0 200 60" fill="none" stroke="currentColor" stroke-width="2">
   <polyline points="0,50 40,30 80,40 120,10 200,20"/>
 </svg>
 ```
 
-Every `path`, `line`, `polyline`, `polygon`, `circle`, `rect` and `ellipse` inside is drawn as a stroke. The shapes need a visible `stroke` and usually `fill="none"`.
+Draws every `path`, `line`, `polyline`, `polygon`, `circle`, `rect` and `ellipse` in the SVG, one after another. The shapes need a `stroke`, and usually `fill="none"`, because a fill is there from the start. Each line takes 1.6 seconds; `data-kx-stagger` (default `120`) is the time from one line to the next. A dashed line gets its own dashes back at the end.
 
-## magnetic
+## Pointer: magnetic, tilt, spotlight
+
+They work with a mouse or trackpad. On touch screens nothing happens.
+
+### magnetic
 
 ```html
 <a class="button" href="#install" data-kx="magnetic" data-kx-strength="0.3">Install</a>
 ```
 
-The element moves toward the pointer and springs back on leave. It only runs for fine pointers (mouse, trackpad), not touch. It writes `--kx-mx`/`--kx-my`; the transform is applied by `kinetik.css`.
+The element follows the pointer by a share of its distance from the middle: `0.35` by default, `0` is none, `1` sticks to the pointer. It uses the CSS property `translate`, so your own `transform` stays. It also sets a `transition` for `translate`; name `translate` in your own `transition` if you have one.
 
-## tilt
+### tilt
 
 ```html
 <article class="card" data-kx="tilt" data-kx-max="8">…</article>
 ```
 
-3D rotation toward the pointer with a glare drawn by `::after` at `--kx-gx`/`--kx-gy`. The element must not use its own `::after`, and needs a `border-radius` if the glare should follow rounded corners. While the pointer is over it the class `kx-tilting` is present.
+Turns the card by up to `data-kx-max` degrees (default `10`) and shows a glare. The effect uses the `transform`, the `transition` and the `::after` of the element, so put your own on an element inside. Give the card a `border-radius` if the glare should follow it.
 
-## spotlight
+### spotlight
 
 ```html
 <article class="card" data-kx="spotlight" style="--kx-spot: rgba(200,255,100,.16); --kx-spot-size: 420px">…</article>
 ```
 
-A radial light follows the pointer, drawn by `::before` behind the content (`z-index: -1` inside an isolated stacking context). The card needs a background of its own for the light to show on. Class `kx-lit` is present while lit.
+The light uses the `::before` of the element and lies between its background and its content. The card needs a dark or coloured background, or nobody sees it. `--kx-spot` is `rgba(255,255,255,.14)` and `--kx-spot-size` is `360px` by default.
 
-## parallax
+## Scroll: parallax, progress
+
+### parallax
 
 ```html
-<img class="decor" src="shape.svg" alt="" data-kx="parallax" data-kx-speed="-0.15">
+<img src="shape.svg" alt="" data-kx="parallax" data-kx-speed="0.2">
 ```
 
-Translates the element by `scroll offset × speed`. Positive values move it slower than the page, negative faster. Use for decoration, not text.
+Moves the element by its distance from the middle of the screen × speed. In the middle of the screen it stands where your layout puts it. A positive speed (default `0.2`) scrolls slower than the page, a negative one faster. It uses the CSS property `translate`, so your own `transform` stays. The box around it needs some room or `overflow: hidden`. For decoration, not for text.
+
+### progress
+
+```html
+<div class="bar" data-kx="progress" aria-hidden="true"></div>
+<style>.bar { position: fixed; inset: 0 0 auto; height: 3px; background: #c8ff6a; }</style>
+```
+
+The bar grows from left to right with the scroll position. The position is also in the variable `--kx-p`, from `0` to `1`, if you want to build something else with it.
 
 ## marquee
 
 ```html
-<div class="ticker" data-kx="marquee" data-kx-speed="50" data-kx-direction="left">
-  <p>Split · Stagger · Scramble · Count · Draw · </p>
+<div data-kx="marquee" data-kx-speed="50">
+  <div><span>Split</span><span>Stagger</span><span>Scramble</span></div>
 </div>
+<style>[data-kx="marquee"] span { padding-right: 2em; }</style>
 ```
 
-The first child is the track; it is cloned (`data-kx-copies`, default 2) and the clones are `aria-hidden`. The track and clones are `aria-hidden`; a `<kx-sr>` twin reads the items once as a list. It pauses on hover and focus, and a pause button is added (`data-kx-controls="off"` removes it when the page has its own `data-kx-pause` control). Scrolling the page speeds it up briefly. Make the track at least as wide as the container, or raise `copies`.
+The first child is the row. It is copied until the box is full and moves without a seam. Put the space between items into the items, as above, so that it is also there between the last and the first.
 
-## progress
+| Option | Default | |
+| --- | --- | --- |
+| `data-kx-speed` | `60` | pixels per second; scrolling the page adds to it for a moment |
+| `data-kx-direction` | `left` | or `right` |
+| `data-kx-copies` | `2` | least number of rows, the original included. Only for special layouts; the script adds what is missing |
+| `data-kx-controls` | on | `off` leaves the pause button out. Only when the page has its own `data-kx-pause` button |
+
+- It stops while the pointer is over it or something in it has the focus, and rests off the screen.
+- The pause button is called "Pause motion" for screen readers. On a page in another language use your own button.
+- A row with text only is read as one list. A row with links, images or buttons is read as it is, once, and a link that gets the focus is brought into view.
+- Without JavaScript, and with reduced motion, the row stands still and nothing is cut off.
+
+## Pause
 
 ```html
-<div class="bar" data-kx="progress"></div>
-<style>.bar { position: fixed; inset: 0 0 auto; height: 3px; background: #c8ff5a; transform-origin: left; transform: scaleX(var(--kx-p, 0)); }</style>
+<button type="button" data-kx-pause>Pause motion</button>
 ```
 
-Writes page scroll progress (0 to 1) to `--kx-p` on the element. Style it however you like.
-
-## Ambient shapes
-
-`kinetik.css` also includes three decorative shapes that loop gently and stop under reduced motion:
-
-- `.kx-blob` a morphing conic-gradient blob (set a width).
-- `.kx-orbit` a glowing ring (set a width).
-- `.kx-eq` an equaliser: a flex row of `<span style="--h:60%; --i:3">` bars.
+Every button with this attribute stops and starts all endless motion on the page: tickers, backgrounds and your own CSS animations with `infinite`. Animations that end, such as a message that fades in, go on. The script sets `aria-pressed`, so the button keeps one name in both states. `Kinetik.pause()` and `Kinetik.play()` do the same from a script. WCAG 2.2.2 asks for such a control wherever something moves by itself for more than five seconds.
 
 ## Backgrounds
 
-`backgrounds.css`: `<section class="kx-bg kx-bg--aurora">`, with `aurora`, `mesh`, `orbit`, `horizon`, `grid`, `spotlight`. The section becomes `position: relative; isolation: isolate; overflow: hidden`, and the layers sit behind its content.
+```html
+<link rel="stylesheet" href="backgrounds.css">
+<section class="kx-bg kx-bg--aurora" style="color:#fff">…</section>
+```
 
-## JavaScript API
+They need `backgrounds.css` only, no script. The section keeps your content in front (`isolation: isolate`) and cuts off what stands out (`overflow: hidden`). It has no height or padding of its own. With reduced motion the background stands still.
+
+Contrast of white text at the brightest point, measured over the whole movement at 1280×720. Normal text needs 4.5:1, large text (24 px, or bold from 19 px) 3:1.
+
+| Background | White text |
+| --- | --- |
+| `aurora` | 4.55:1 |
+| `mesh` | 4.61:1 |
+| `orbit` | 5.42:1 |
+| `horizon` | 1.22:1 |
+| `grid` | 8.77:1 |
+| `spotlight` | 11.95:1 |
+
+On `horizon` the brightest point is the sun. Put the text on a dark box of its own, for example `background: #101b30cc`. On `aurora`, `mesh` and `orbit` use pure white for normal text; grey is too faint there.
+
+## Shapes
+
+`kinetik.css` also has three shapes for decoration. Set a width; mark them `aria-hidden="true"`. They move without end, so the page needs a pause button.
+
+- `.kx-blob`: a soft, changing blob.
+- `.kx-orbit`: a glowing ring.
+- `.kx-eq`: level meters, a row of `<span style="--h:60%; --i:3"></span>`. The row fills the height of its box.
+
+## Frameworks
+
+Load the script once, with `data-kx-manual`, and call it when the component is on the page:
+
+```html
+<script src="/kinetik.js" data-kx-manual defer></script>
+```
+
+```jsx
+function Hero({ title }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const root = ref.current;
+    window.Kinetik?.init(root);
+    return () => window.Kinetik?.destroy(root);
+  }, []);
+  return <header ref={ref}><h1 key={title} data-kx="split">{title}</h1></header>;
+}
+```
+
+- `init(element)` sets up the element and everything in it. Calling it again is safe: what is running is left alone. Pass the element, `ref.current`, not the ref.
+- `destroy(element)` stops the effects in it and gives back the markup as it was. `init` works again afterwards, as in React's strict mode.
+- On a page rendered on a server, `init` has to run after hydration. `data-kx-manual` together with an effect hook does that.
+- A text that changes while its effect runs belongs to you: the new text stays. Give the element a `key` with the text, as above, if a new text should be revealed again.
+- If the script may arrive after the component, call `init` from the `onload` of the script too.
+
+## JavaScript
 
 ```js
-Kinetik.init(rootElement)   // set up data-kx elements inside root (default: document); safe to call again
-Kinetik.reveal(element)     // force a reveal effect to its final state now
-Kinetik.destroy()           // remove observers, listeners and the animation loop
-Kinetik.pause()             // stops marquees and every CSS animation on the page (loaders too); Kinetik.play() resumes
-Kinetik.version             // "1.1.0"
+Kinetik.init(element)      // set up everything inside element (default: the whole page)
+Kinetik.destroy(element)   // stop it and give back the markup (default: the whole page)
+Kinetik.reveal(element)    // start a waiting reveal now
+Kinetik.pause()            // stop all endless motion; Kinetik.play() goes on
+Kinetik.version            // "1.2.0"
 ```
+
+An effect name that does not exist is reported in the console and changes nothing.
+
+## Browsers
+
+Kinetik uses CSS and script features that current Chrome, Edge, Firefox and Safari have. The scenes need container queries (Chrome 105, Firefox 110, Safari 16 or newer). In an older browser the content is still there, without the effect.

@@ -3,12 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Kinetik — motion effects skill for Claude</title>
-<meta name="description" content="Kinetik is a free Claude skill and a dependency-free effects library: split-text reveals, magnetic buttons, tilt cards, scroll parallax, marquees and animated backgrounds, all reduced-motion safe.">
-<meta property="og:title" content="Kinetik — motion effects skill for Claude">
-<meta property="og:description" content="11 interaction effects, 6 animated backgrounds, 12 scenes. No dependencies. Reduced-motion safe.">
-<meta property="og:image" content="https://creativedictatr.github.io/kinetik/media/og.png">
+<title>Kinetik — scroll and pointer motion for any website</title>
+<meta name="description" content="Add scroll reveals, pointer effects, tickers and animated backgrounds to any website with one HTML attribute each. No dependencies. Free, MIT, also a skill for Claude.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Kinetik — scroll and pointer motion for any website">
+<meta property="og:description" content="11 effects, 6 animated backgrounds and 12 hero scenes. One HTML attribute each, no dependencies.">
+<meta property="og:image" content="https://raw.githubusercontent.com/creativedictatr/kinetik/main/media/og.png">
+<meta property="og:image:alt" content="Kinetik: motion that earns the scroll">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0b0b10">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c8ff6a'/%3E%3Cpath d='M10 7v18M23 7 11 17l12 8' fill='none' stroke='%2310120a' stroke-width='4'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="plugins/kinetik/skills/kinetik/assets/kinetik.css">
 <link rel="stylesheet" href="plugins/kinetik/skills/kinetik/assets/backgrounds.css">
 <script src="plugins/kinetik/skills/kinetik/assets/kinetik.js" defer></script>
@@ -23,14 +27,18 @@
   .bar { position: fixed; inset: 0 0 auto; height: 3px; background: var(--acc); z-index: 50; }
   nav { position: absolute; inset: 0 0 auto; z-index: 5; }
   nav .wrap { display: flex; justify-content: space-between; align-items: center; padding-block: 22px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
-  nav a { text-decoration: none; color: var(--mute); margin-left: 22px; }
-  nav a:hover { color: var(--ink); }
+  nav .wrap > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 6px 22px; }
+  nav a { text-decoration: none; }
+  nav a:hover { text-decoration: underline; text-underline-offset: .4em; }
+  .pause { display: none; min-height: 32px; padding: 0 14px; border: 1px solid; border-radius: 99px; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+  .pause[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  html.kx-js:not(.kx-reduced) .pause { display: block; }
 
-  .hero { min-height: 100svh; display: grid; align-items: end; padding-bottom: 9vh; }
+  .hero { min-height: 100svh; display: grid; align-items: end; padding: 110px 0 9vh; }
   .eyebrow { font: 700 13px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .14em; color: var(--acc); text-transform: uppercase; }
   h1 { font-size: clamp(54px, 10.5vw, 168px); line-height: .9; letter-spacing: -.055em; font-weight: 800; margin: 22px 0 28px; max-width: 12ch; }
   h1 em { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-style: italic; letter-spacing: -.03em; }
-  .lede { max-width: 54ch; color: #d6d2de; font-size: clamp(17px, 1.6vw, 21px); }
+  .lede { max-width: 54ch; color: #fff; font-size: clamp(17px, 1.6vw, 21px); }
   .ctas { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 34px; }
   .btn { display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 26px; border-radius: 99px; font-weight: 700; text-decoration: none; border: 1px solid var(--line); }
   .btn--solid { background: var(--acc); color: #10120a; border-color: var(--acc); }
@@ -45,18 +53,18 @@
   h2 { font-size: clamp(38px, 6vw, 84px); line-height: .95; letter-spacing: -.045em; margin: 0; max-width: 14ch; }
   .head p { color: var(--mute); max-width: 42ch; margin: 0; }
 
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 16px; }
   .fx { background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; --kx-spot: rgba(200,255,106,.10); }
   .fx .stage { height: 220px; display: grid; place-items: center; padding: 24px; position: relative; overflow: hidden; border-bottom: 1px solid var(--line); }
   .fx .meta { padding: 18px 20px 20px; }
   .fx h3 { margin: 0 0 4px; font-size: 18px; letter-spacing: -.01em; }
   .fx p { margin: 0 0 12px; color: var(--mute); font-size: 14.5px; }
   code, pre { font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; }
-  .fx code { display: block; color: #cfe6a8; background: #0d0d12; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; overflow-x: auto; white-space: nowrap; }
+  .fx code { display: block; color: #cfe6a8; background: #0d0d12; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; overflow-wrap: anywhere; }
   .big { font-size: 44px; font-weight: 800; letter-spacing: -.04em; line-height: 1; text-align: center; }
   .big em { font-family: Georgia, serif; font-weight: 400; }
   .chip { display: inline-grid; place-items: center; min-height: 52px; padding: 0 26px; border-radius: 99px; background: var(--ink); color: #111; font-weight: 800; text-decoration: none; }
-  .card3d { width: 190px; height: 130px; border-radius: 16px; background: linear-gradient(135deg, #7b5cff, #ff7eb3); display: grid; place-items: center; font-weight: 800; color: #fff; }
+  .card3d { width: 190px; height: 130px; border-radius: 16px; background: linear-gradient(135deg, #5b3fd6, #b0307a); display: grid; place-items: center; font-weight: 800; color: #fff; }
   .stack { display: grid; gap: 8px; width: 80%; }
   .stack > div { height: 26px; border-radius: 8px; background: #2a2a38; }
   .stack > div:nth-child(2) { width: 82%; } .stack > div:nth-child(3) { width: 64%; } .stack > div:nth-child(4) { width: 46%; background: var(--acc); }
@@ -67,47 +75,46 @@
   .mini-progress { width: 80%; height: 6px; border-radius: 99px; background: var(--acc); }
   .rail { width: 80%; height: 6px; border-radius: 99px; background: #2a2a38; overflow: hidden; }
 
-  .bgs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
-  .bgs .kx-bg { height: 260px; border-radius: 18px; display: flex; align-items: end; padding: 20px; border: 1px solid var(--line); }
-  .bgs .kx-bg b { font-size: 22px; letter-spacing: -.02em; }
-  .bgs .kx-bg code { display: block; color: #fffc; margin-top: 4px; }
+  .bgs, .scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+  .bg, .scene { display: block; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: var(--card); text-decoration: none; }
+  .bg .kx-bg { height: 220px; }
+  .bg p, .scene p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; margin: 0; padding: 14px 18px; font-weight: 700; font-size: 14.5px; }
+  .bg code { color: #cfe6a8; font-weight: 400; }
+  .scene img { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; }
+  .scene i { color: var(--mute); font-style: normal; font-weight: 400; }
+  .scene:hover p { text-decoration: underline; text-underline-offset: .3em; }
 
-  .scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
-  .scene { display: block; text-decoration: none; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: var(--card); }
-  .scene iframe { display: block; width: 200%; height: 400px; border: 0; transform: scale(.5); transform-origin: 0 0; margin-bottom: -200px; pointer-events: none; }
-  .scene span { display: flex; justify-content: space-between; padding: 14px 18px; font-weight: 700; font-size: 14px; }
-  .scene span i { color: var(--mute); font-style: normal; font-weight: 400; }
-
-  .install { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .install { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
   .install div { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; }
   .install h3 { margin: 0 0 12px; }
+  .install p { margin: 0 0 12px; color: var(--mute); font-size: 14.5px; }
   .install pre { margin: 0; color: #cfe6a8; white-space: pre-wrap; word-break: break-word; }
   .rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0; border-top: 1px solid var(--line); margin-top: 60px; }
   .rules div { padding: 26px 20px 26px 0; border-bottom: 1px solid var(--line); }
   .rules b { display: block; font-size: 34px; letter-spacing: -.03em; }
   .rules span { color: var(--mute); font-size: 14.5px; }
   footer { padding: 70px 0 50px; color: var(--mute); font-size: 14px; }
-  @media (max-width: 600px) { nav .wrap a:not(:last-child) { display: none; } .scene iframe { height: 340px; margin-bottom: -170px; } }
+  @media (max-width: 760px) { nav a:not(:last-of-type) { display: none; } }
 </style>
 </head>
 <body>
 <div class="bar" data-kx="progress" aria-hidden="true"></div>
 
-<nav><div class="wrap"><span>Kinetik</span><span><a href="#effects">Effects</a><a href="#backgrounds">Backgrounds</a><a href="#scenes">Scenes</a><a href="#install">Install</a></span></div></nav>
+<nav aria-label="Sections"><div class="wrap"><span>Kinetik</span><div><a href="#effects">Effects</a><a href="#backgrounds">Backgrounds</a><a href="#scenes">Scenes</a><a href="#install">Install</a><button class="pause" type="button" data-kx-pause>Pause motion</button></div></div></nav>
 
 <header class="hero kx-bg kx-bg--aurora">
   <div class="wrap">
-    <div class="eyebrow" data-kx="scramble">A free motion skill for Claude</div>
+    <div class="eyebrow" data-kx="scramble">Free motion for any website</div>
     <h1 data-kx="split" data-kx-mode="blur">Motion that <em>earns</em> the scroll.</h1>
-    <p class="lede">Eleven interaction effects, six animated backgrounds and twelve ready scenes. One attribute each, no dependencies, and every effect stays readable with reduced motion turned on. Claude picks the right one for your page and wires it in.</p>
+    <p class="lede">Eleven effects, six animated backgrounds and twelve ready scenes. You add one attribute to your HTML; there is nothing to build and nothing else to load. It is also a skill: ask Claude, and it picks the effect and puts it in.</p>
     <div class="ctas">
-      <a class="btn btn--solid" data-kx="magnetic" href="#install">Install the skill ↗</a>
+      <a class="btn btn--solid" data-kx="magnetic" href="#install">Install <span aria-hidden="true">↓</span></a>
       <a class="btn btn--ghost" data-kx="magnetic" href="https://github.com/creativedictatr/kinetik">View on GitHub</a>
     </div>
   </div>
 </header>
 
-<div class="ticker" data-kx="marquee" data-kx-speed="70">
+<div class="ticker" data-kx="marquee" data-kx-speed="70" data-kx-controls="off">
   <div><span>split reveal</span><span><i>magnetic</i></span><span>tilt</span><span><i>spotlight</i></span><span>parallax</span><span><i>marquee</i></span><span>scramble</span><span><i>count-up</i></span><span>line draw</span><span><i>stagger</i></span><span>progress</span></div>
 </div>
 
@@ -116,12 +123,12 @@
   <div class="wrap">
     <div class="head">
       <h2 data-kx="split">Eleven effects, one attribute.</h2>
-      <p>Add <code>data-kx</code> to any element. Hover the cards: these are the real effects, not videos.</p>
+      <p>Add <code>data-kx</code> to an element. These are the real effects, not videos. Magnetic, tilt and spotlight follow a mouse or trackpad.</p>
     </div>
     <div class="grid" data-kx="stagger">
       <article class="fx" data-kx="spotlight">
         <div class="stage"><div class="big" data-kx="split">Rise from <em>the mask.</em></div></div>
-        <div class="meta"><h3>split · rise</h3><p>Words slide up out of a clipping mask, in sequence.</p><code>&lt;h1 data-kx="split"&gt;</code></div>
+        <div class="meta"><h3>split · rise</h3><p>Words slide up out of the line, one after the other.</p><code>&lt;h1 data-kx="split"&gt;</code></div>
       </article>
       <article class="fx" data-kx="spotlight">
         <div class="stage"><div class="big" data-kx="split" data-kx-mode="blur">Focus, <em>word by word.</em></div></div>
@@ -129,7 +136,7 @@
       </article>
       <article class="fx" data-kx="spotlight">
         <div class="stage"><div class="big" data-kx="split" data-kx-mode="chars">Letterpress</div></div>
-        <div class="meta"><h3>split · chars</h3><p>Character-level stagger for short display words.</p><code>&lt;h1 data-kx="split" data-kx-mode="chars"&gt;</code></div>
+        <div class="meta"><h3>split · chars</h3><p>Letter by letter, for one or two short words.</p><code>&lt;h1 data-kx="split" data-kx-mode="chars"&gt;</code></div>
       </article>
       <article class="fx" data-kx="spotlight">
         <div class="stage"><div class="stack" data-kx="stagger"><div></div><div></div><div></div><div></div></div></div>
@@ -168,7 +175,7 @@
         <div class="meta"><h3>marquee</h3><p>Endless ticker that speeds up with scroll velocity.</p><code>&lt;div data-kx="marquee"&gt;&lt;div&gt;…&lt;/div&gt;&lt;/div&gt;</code></div>
       </article>
       <article class="fx" data-kx="spotlight">
-        <div class="stage"><div class="rail"><div class="mini-progress" data-kx="progress"></div></div></div>
+        <div class="stage"><div class="rail"><div class="mini-progress" data-kx="progress" aria-hidden="true"></div></div></div>
         <div class="meta"><h3>progress</h3><p>Reading progress bar driven by page scroll (see the top edge).</p><code>&lt;div data-kx="progress"&gt;</code></div>
       </article>
     </div>
@@ -179,15 +186,15 @@
   <div class="wrap">
     <div class="head">
       <h2 data-kx="split">Six backgrounds, zero video.</h2>
-      <p>Pure CSS, a few hundred bytes each. They sit behind your content and freeze under reduced motion.</p>
+      <p>Pure CSS behind your own content. They stand still when a visitor asks for reduced motion, and the pause button stops them.</p>
     </div>
     <div class="bgs" data-kx="stagger">
-      <div class="kx-bg kx-bg--aurora"><div><b>Aurora</b><code>kx-bg kx-bg--aurora</code></div></div>
-      <div class="kx-bg kx-bg--mesh"><div><b>Mesh</b><code>kx-bg kx-bg--mesh</code></div></div>
-      <div class="kx-bg kx-bg--orbit"><div><b>Orbit</b><code>kx-bg kx-bg--orbit</code></div></div>
-      <div class="kx-bg kx-bg--horizon"><div><b>Horizon</b><code>kx-bg kx-bg--horizon</code></div></div>
-      <div class="kx-bg kx-bg--grid"><div><b>Grid</b><code>kx-bg kx-bg--grid</code></div></div>
-      <div class="kx-bg kx-bg--spotlight"><div><b>Spotlight</b><code>kx-bg kx-bg--spotlight</code></div></div>
+      <div class="bg"><div class="kx-bg kx-bg--aurora"></div><p>Aurora <code>kx-bg kx-bg--aurora</code></p></div>
+      <div class="bg"><div class="kx-bg kx-bg--mesh"></div><p>Mesh <code>kx-bg kx-bg--mesh</code></p></div>
+      <div class="bg"><div class="kx-bg kx-bg--orbit"></div><p>Orbit <code>kx-bg kx-bg--orbit</code></p></div>
+      <div class="bg"><div class="kx-bg kx-bg--horizon"></div><p>Horizon <code>kx-bg kx-bg--horizon</code></p></div>
+      <div class="bg"><div class="kx-bg kx-bg--grid"></div><p>Grid <code>kx-bg kx-bg--grid</code></p></div>
+      <div class="bg"><div class="kx-bg kx-bg--spotlight"></div><p>Spotlight <code>kx-bg kx-bg--spotlight</code></p></div>
     </div>
   </div>
 </section>
@@ -196,21 +203,21 @@
   <div class="wrap">
     <div class="head">
       <h2 data-kx="split">Twelve scenes to start from.</h2>
-      <p>Single-file hero compositions with fictional brands. Claude uses them as a starting point, then swaps in your copy, colours and media.</p>
+      <p>Ready first screens for made-up brands. Open one, then replace the name, the words, the three colours and the picture.</p>
     </div>
     <div class="scenes">
-      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/atlas-studio.html"><iframe loading="lazy" tabindex="-1" title="Atlas Studio scene" src="plugins/kinetik/skills/kinetik/scenes/atlas-studio.html"></iframe><span>Atlas Studio <i>creative studio</i></span></a>
-      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/tempo-works.html"><iframe loading="lazy" tabindex="-1" title="Tempo Works scene" src="plugins/kinetik/skills/kinetik/scenes/tempo-works.html"></iframe><span>Tempo Works <i>live music</i></span></a>
-      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/stellar-systems.html"><iframe loading="lazy" tabindex="-1" title="Stellar Systems scene" src="plugins/kinetik/skills/kinetik/scenes/stellar-systems.html"></iframe><span>Stellar Systems <i>infrastructure</i></span></a>
-      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/finch-capital.html"><iframe loading="lazy" tabindex="-1" title="Finch Capital scene" src="plugins/kinetik/skills/kinetik/scenes/finch-capital.html"></iframe><span>Finch Capital <i>fintech</i></span></a>
-      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/blue-distance.html"><iframe loading="lazy" tabindex="-1" title="Blue Distance scene" src="plugins/kinetik/skills/kinetik/scenes/blue-distance.html"></iframe><span>Blue Distance <i>travel</i></span></a>
-      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/northstar-intel.html"><iframe loading="lazy" tabindex="-1" title="Northstar Intel scene" src="plugins/kinetik/skills/kinetik/scenes/northstar-intel.html"></iframe><span>Northstar Intel <i>data</i></span></a>
-      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/orbit-commerce.html"><iframe loading="lazy" tabindex="-1" title="Orbit Commerce scene" src="plugins/kinetik/skills/kinetik/scenes/orbit-commerce.html"></iframe><span>Orbit Commerce <i>e-commerce</i></span></a>
-      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/quiet-form.html"><iframe loading="lazy" tabindex="-1" title="Quiet Form scene" src="plugins/kinetik/skills/kinetik/scenes/quiet-form.html"></iframe><span>Quiet Form <i>wellness</i></span></a>
-      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/marble-index.html"><iframe loading="lazy" tabindex="-1" title="Marble Index scene" src="plugins/kinetik/skills/kinetik/scenes/marble-index.html"></iframe><span>Marble Index <i>architecture</i></span></a>
-      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/object-study.html"><iframe loading="lazy" tabindex="-1" title="Object Study scene" src="plugins/kinetik/skills/kinetik/scenes/object-study.html"></iframe><span>Object Study <i>product</i></span></a>
-      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/terracotta-table.html"><iframe loading="lazy" tabindex="-1" title="Terracotta Table scene" src="plugins/kinetik/skills/kinetik/scenes/terracotta-table.html"></iframe><span>Terracotta Table <i>restaurant</i></span></a>
-      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/real-time-form.html"><iframe loading="lazy" tabindex="-1" title="Real-Time Form scene" src="plugins/kinetik/skills/kinetik/scenes/real-time-form.html"></iframe><span>Real-Time Form <i>portfolio</i></span></a>
+      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/atlas-studio.html"><img src="media/scene-atlas-studio.jpg" width="1200" height="750" loading="lazy" alt=""><p>Atlas Studio <i>creative studio</i></p></a>
+      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/tempo-works.html"><img src="media/scene-tempo-works.jpg" width="1200" height="750" loading="lazy" alt=""><p>Tempo Works <i>live music</i></p></a>
+      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/stellar-systems.html"><img src="media/scene-stellar-systems.jpg" width="1200" height="750" loading="lazy" alt=""><p>Stellar Systems <i>infrastructure</i></p></a>
+      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/finch-capital.html"><img src="media/scene-finch-capital.jpg" width="1200" height="750" loading="lazy" alt=""><p>Finch Capital <i>finance</i></p></a>
+      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/blue-distance.html"><img src="media/scene-blue-distance.jpg" width="1200" height="750" loading="lazy" alt=""><p>Blue Distance <i>travel</i></p></a>
+      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/northstar-intel.html"><img src="media/scene-northstar-intel.jpg" width="1200" height="750" loading="lazy" alt=""><p>Northstar Intel <i>data</i></p></a>
+      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/orbit-commerce.html"><img src="media/scene-orbit-commerce.jpg" width="1200" height="750" loading="lazy" alt=""><p>Orbit Commerce <i>online shop</i></p></a>
+      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/quiet-form.html"><img src="media/scene-quiet-form.jpg" width="1200" height="750" loading="lazy" alt=""><p>Quiet Form <i>wellness</i></p></a>
+      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/marble-index.html"><img src="media/scene-marble-index.jpg" width="1200" height="750" loading="lazy" alt=""><p>Marble Index <i>architecture</i></p></a>
+      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/object-study.html"><img src="media/scene-object-study.jpg" width="1200" height="750" loading="lazy" alt=""><p>Object Study <i>product</i></p></a>
+      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/terracotta-table.html"><img src="media/scene-terracotta-table.jpg" width="1200" height="750" loading="lazy" alt=""><p>Terracotta Table <i>restaurant</i></p></a>
+      <a class="scene" href="plugins/kinetik/skills/kinetik/scenes/real-time-form.html"><img src="media/scene-real-time-form.jpg" width="1200" height="750" loading="lazy" alt=""><p>Real-Time Form <i>portfolio</i></p></a>
     </div>
   </div>
 </section>
@@ -218,28 +225,27 @@
 <section class="block" id="install">
   <div class="wrap">
     <div class="head">
-      <h2 data-kx="split">Install in one line.</h2>
-      <p>Then just ask Claude: "Add a hero with a split headline and an aurora background", or "Make this page feel alive, keep it accessible".</p>
+      <h2 data-kx="split">Two files, or one skill.</h2>
+      <p>With the skill installed, ask Claude for what you want: "Add a hero with a split headline and an aurora background."</p>
     </div>
     <div class="install">
-      <div><h3>Claude Code plugin</h3><pre>/plugin marketplace add creativedictatr/kinetik
-/plugin install kinetik@kinetik</pre></div>
-      <div><h3>Claude.ai / desktop</h3><pre>Download kinetik-skill.zip from Releases,
-then Customize → Skills → Upload a skill.</pre></div>
-      <div><h3>Without Claude</h3><pre>&lt;link rel="stylesheet" href="kinetik.css"&gt;
+      <div><h3>Any website</h3><p>Copy the files from <a href="plugins/kinetik/skills/kinetik/assets/">the assets folder</a> next to your page.</p><pre>&lt;link rel="stylesheet" href="kinetik.css"&gt;
 &lt;script src="kinetik.js" defer&gt;&lt;/script&gt;
 &lt;h1 data-kx="split"&gt;Hello&lt;/h1&gt;</pre></div>
+      <div><h3>Claude Code</h3><p>Type both lines, one after the other.</p><pre>/plugin marketplace add creativedictatr/kinetik
+/plugin install kinetik@kinetik</pre></div>
+      <div><h3>Claude app and claude.ai</h3><p>Every plan, with code execution switched on. Get <a href="https://github.com/creativedictatr/kinetik#claude-app-and-claudeai">kinetik-skill.zip</a>, then:</p><pre>Plugins → Add → Upload plugin</pre></div>
     </div>
     <div class="rules">
-      <div><b data-kx="count">0</b><span>runtime dependencies</span></div>
-      <div><b data-kx="count">1</b><span>observer and one scroll loop for every effect on the page</span></div>
-      <div><b>A11y</b><span>content readable without JS and with reduced motion on</span></div>
+      <div><b>0</b><span>dependencies, build steps and outside requests</span></div>
+      <div><b>1</b><span>animation loop for every scroll effect on the page</span></div>
+      <div><b>A11y</b><span>readable without JavaScript, still with reduced motion, and a button that stops what loops</span></div>
       <div><b>MIT</b><span>use it in client work, change it, ship it</span></div>
     </div>
   </div>
 </section>
 </main>
 
-<footer><div class="wrap">Kinetik · MIT License · Built by <a href="https://github.com/creativedictatr">No3214</a>. Scenes use fictional brands and placeholder numbers.</div></footer>
+<footer><div class="wrap">Kinetik · MIT License · Built by <a href="https://github.com/creativedictatr">No3214</a>. The brands and numbers in the scenes are made up.</div></footer>
 </body>
 </html>
