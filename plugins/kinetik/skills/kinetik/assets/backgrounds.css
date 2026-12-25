@@ -1,5 +1,5 @@
 /*!
- * Kinetik backgrounds — six hand-authored, CSS-only animated backdrops. MIT License.
+ * Kinetik backgrounds — six animated backdrops in plain CSS. MIT License, Copyright (c) 2026 No3214.
  * Usage: <section class="kx-bg kx-bg--aurora">…</section>
  * The backdrop sits behind the section's content (isolation + z-index -1) and stops under reduced motion.
  */
@@ -22,13 +22,13 @@
 /* orbit: slow rotating rings around a glowing core */
 .kx-bg--orbit { background: #0d1629; }
 .kx-bg--orbit::before { inset: 4%; border: 1px solid #83bdf855; border-radius: 50%; box-shadow: 0 0 0 80px #83bdf810, 0 0 0 160px #83bdf80c; animation: kx-orbit-spin 30s linear infinite; }
-.kx-bg--orbit::after { inset: 35%; border-radius: 50%; background: #8c9cf6; box-shadow: 0 0 80px 40px #8c9cf66a; }
+.kx-bg--orbit::after { inset: 0; margin: auto; height: 30%; aspect-ratio: 1; border-radius: 50%; background: #8c9cf6; box-shadow: 0 0 80px 40px #8c9cf66a; }
 @keyframes kx-orbit-spin { to { transform: rotate(360deg); } }
 
 /* horizon: dusk sky with a floating sun and a moving hill line */
 .kx-bg--horizon { background: linear-gradient(180deg, #23325b 2%, #7b99d4 45%, #fca37c 70%, #1b2845 100%); }
-.kx-bg--horizon::before { inset: 38% 37% auto; height: 130px; border-radius: 50%; background: #ffe6ba; box-shadow: 0 0 95px 35px #fff0c183; animation: kx-sunfloat 16s ease-in-out infinite alternate; }
-.kx-bg--horizon::after { inset: 70% -20% -20%; opacity: 1; background: #172842; border-radius: 45% 55% 0 0; animation: kx-bgfloat 18s ease-in-out infinite alternate; }
+.kx-bg--horizon::before { inset: 40% 0 auto; margin-inline: auto; height: 24%; aspect-ratio: 1; border-radius: 50%; background: #ffe6ba; box-shadow: 0 0 95px 35px #fff0c183; animation: kx-sunfloat 16s ease-in-out infinite alternate; }
+.kx-bg--horizon::after { inset: 70% -20% -20%; opacity: 1; background: #172842; border-radius: 45% 55% 0 0; box-shadow: 0 160px #172842; animation: kx-bgfloat 18s ease-in-out infinite alternate; }
 @keyframes kx-sunfloat { to { transform: translateY(22px); } }
 
 /* grid: perspective grid floor scrolling towards the viewer */

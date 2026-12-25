@@ -1,38 +1,48 @@
 /*!
- * Kinetik — styles for the data-kx effects. MIT License.
- * Content is only hidden while JavaScript is running (html.kx-js) and motion is allowed,
- * so pages stay readable without JS and under prefers-reduced-motion.
+ * Kinetik — styles for the data-kx effects. MIT License, Copyright (c) 2026 No3214.
+ * Content is hidden by one class, kx-wait, which the script puts on an element while it waits to reveal it.
+ * No script, a script that failed, reduced motion, printing: nothing is hidden.
  */
 :root {
   --kx-ease: cubic-bezier(.22, 1, .36, 1);
   --kx-dur: 900ms;
 }
 
-/* screen-reader twin: the real text, read once; the animated copy is aria-hidden */
-.kx-sr { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+/* the plain text for screen readers while the text on the screen moves; it is not copied along with a selection */
+.kx-sr { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; -webkit-user-select: none; user-select: none; }
 
 /* split ------------------------------------------------------------------ */
-[data-kx="split"] .kx-w { display: inline-block; margin: 0; line-height: inherit; overflow: hidden; vertical-align: top; padding-bottom: .08em; margin-bottom: -.08em; }
-[data-kx="split"].kx-done .kx-w { overflow: visible; }
-[data-kx="split"] .kx-u { display: inline-block; margin: 0; transition: transform var(--kx-dur) var(--kx-ease), opacity var(--kx-dur) var(--kx-ease), filter var(--kx-dur) var(--kx-ease); transition-delay: calc(var(--kx-i, 0) * var(--kx-step, 60ms)); }
-html.kx-js:not(.kx-reduced) .kx-split--rise:not(.kx-in) .kx-u,
-html.kx-js:not(.kx-reduced) .kx-split--chars:not(.kx-in) .kx-u { transform: translateY(110%); }
-html.kx-js:not(.kx-reduced) .kx-split--blur .kx-w { overflow: visible; }
-html.kx-js:not(.kx-reduced) .kx-split--blur:not(.kx-in) .kx-u { opacity: 0; filter: blur(12px); transform: translateY(.25em); }
+/* The words exist only during the reveal. clip-path hides them below their own line and, unlike overflow, leaves the
+   baseline alone, so every letter stands where it stands afterwards. */
+.kx-w, .kx-u { display: inline-block; margin: 0; line-height: inherit; }
+.kx-u { transition: transform var(--kx-dur) var(--kx-ease), opacity var(--kx-dur) var(--kx-ease), filter var(--kx-dur) var(--kx-ease); transition-delay: calc(var(--kx-i, 0) * var(--kx-step, 60ms)); }
+.kx-split--rise .kx-w, .kx-split--chars .kx-w { clip-path: inset(-.35em -.35em -.16em); }
+.kx-split--rise:not(.kx-in) .kx-u, .kx-split--chars:not(.kx-in) .kx-u { transform: translateY(120%); }
+.kx-split--blur:not(.kx-in) .kx-u { opacity: 0; filter: blur(12px); transform: translateY(.25em); }
+@media screen {
+  html.kx-js:not(.kx-reduced) [data-kx="split"].kx-wait { opacity: 0; }
+}
 
 /* stagger ---------------------------------------------------------------- */
-[data-kx="stagger"] > * { transition: transform var(--kx-dur) var(--kx-ease), opacity var(--kx-dur) var(--kx-ease); transition-delay: calc(var(--kx-i, 0) * var(--kx-step, 80ms)); }
-html.kx-js:not(.kx-reduced) [data-kx="stagger"]:not(.kx-in) > * { opacity: 0; transform: translateY(28px); }
+/* only during the reveal: afterwards the children keep their own transitions, hover effects included */
+[data-kx="stagger"].kx-in:not(.kx-done) > * { transition: transform var(--kx-dur) var(--kx-ease), opacity var(--kx-dur) var(--kx-ease); transition-delay: calc(var(--kx-i, 0) * var(--kx-step, 80ms)); }
+@media screen {
+  html.kx-js:not(.kx-reduced) [data-kx="stagger"].kx-wait > * { opacity: 0; transform: translateY(28px); }
+}
 
 /* scramble / count: tabular figures keep width stable while digits change */
 [data-kx="scramble"], [data-kx="count"] { font-variant-numeric: tabular-nums; }
 
 /* draw ------------------------------------------------------------------- */
-[data-kx="draw"] .kx-stroke { stroke-dasharray: var(--kx-len); stroke-dashoffset: 0; transition: stroke-dashoffset 1.6s var(--kx-ease); transition-delay: calc(var(--kx-i, 0) * var(--kx-step, 120ms)); }
-html.kx-js:not(.kx-reduced) [data-kx="draw"]:not(.kx-in) .kx-stroke { stroke-dashoffset: var(--kx-len); }
+.kx-stroke { stroke-dasharray: var(--kx-len); stroke-dashoffset: var(--kx-len); }
+.kx-in .kx-stroke { stroke-dashoffset: 0; transition: stroke-dashoffset 1.6s var(--kx-ease); transition-delay: calc(var(--kx-i, 0) * var(--kx-step, 120ms)); }
+@media screen {
+  html.kx-js:not(.kx-reduced) [data-kx="draw"].kx-wait :is(path, line, polyline, polygon, circle, rect, ellipse) { stroke-opacity: 0; }
+}
 
 /* magnetic --------------------------------------------------------------- */
-[data-kx="magnetic"] { transform: translate3d(var(--kx-mx, 0px), var(--kx-my, 0px), 0); transition: transform .45s var(--kx-ease); will-change: transform; }
+/* magnetic and parallax use the property `translate`, so an element's own transform stays */
+[data-kx="magnetic"] { translate: var(--kx-mx, 0px) var(--kx-my, 0px); transition: translate .45s var(--kx-ease); will-change: translate; }
 
 /* tilt ------------------------------------------------------------------- */
 [data-kx="tilt"] { position: relative; transform: perspective(900px) rotateX(var(--kx-rx, 0deg)) rotateY(var(--kx-ry, 0deg)); transform-style: preserve-3d; transition: transform .6s var(--kx-ease); }
@@ -46,20 +56,23 @@ html.kx-js:not(.kx-reduced) [data-kx="draw"]:not(.kx-in) .kx-stroke { stroke-das
 [data-kx="spotlight"].kx-lit::before { opacity: 1; }
 
 /* marquee ---------------------------------------------------------------- */
-[data-kx="marquee"] { position: relative; display: flex; overflow: hidden; white-space: nowrap; }
-[data-kx="marquee"] > :not(.kx-sr):not(.kx-pause) { flex: none; transform: translate3d(var(--kx-x, 0px), 0, 0); will-change: transform; }
+/* data-kx-run is set by the script. Without it, and with reduced motion, nothing is cut off: text wraps, and a row that
+   cannot wrap scrolls sideways. Where the browser knows `clip`, only the sides are cut, so the button of a thin strip is whole. */
+[data-kx="marquee"] { position: relative; min-width: 0; overflow: auto hidden; }   /* min-width: or a grid would grow with the row */
+@media screen {
+  html:not(.kx-reduced) [data-kx="marquee"][data-kx-run] { display: flex; overflow: hidden; white-space: nowrap; }
+  @supports (overflow: clip) { html:not(.kx-reduced) [data-kx="marquee"][data-kx-run] { overflow: clip visible; } }
+  html:not(.kx-reduced) [data-kx="marquee"][data-kx-run] > :not(.kx-sr):not(.kx-pause) { flex: none; transform: translate3d(var(--kx-x, 0px), 0, 0); will-change: transform; }
+}
+html.kx-reduced .kx-copy { display: none; }
 .kx-pause { position: absolute; right: 8px; top: 50%; translate: 0 -50%; z-index: 1; width: 32px; height: 32px; border: 1px solid currentColor; border-radius: 50%; background: Canvas; color: CanvasText; font: 600 12px/1 system-ui, sans-serif; cursor: pointer; opacity: .55; transition: opacity .2s; }
 .kx-pause:hover, .kx-pause:focus-visible { opacity: 1; }
 html.kx-reduced .kx-pause { display: none; }   /* nothing moves, nothing to pause */
 
-/* one switch for every loop: Kinetik.pause(), a [data-kx-pause] button, or the marquee button */
-html.kx-paused *, html.kx-paused *::before, html.kx-paused *::after { animation-play-state: paused !important; }
-
 /* progress --------------------------------------------------------------- */
 [data-kx="progress"] { transform-origin: 0 50%; transform: scaleX(var(--kx-p, 0)); }
 
-/* parallax uses an inline transform written by the script */
-[data-kx="parallax"] { will-change: transform; }
+[data-kx="parallax"] { will-change: translate; }
 
 /* ambient shapes (CSS only) --------------------------------------------- */
 .kx-blob { aspect-ratio: 1; border-radius: 39% 61% 72% 28% / 49% 45% 55% 51%; background: conic-gradient(#ff946d, #ba7bff, #e9c4ff, #ff946d); animation: kx-blob 13s ease-in-out infinite alternate; }
@@ -72,5 +85,12 @@ html.kx-paused *, html.kx-paused *::before, html.kx-paused *::after { animation-
 
 @media (prefers-reduced-motion: reduce) {
   [data-kx], [data-kx] *, .kx-blob, .kx-orbit, .kx-eq > span { transition: none !important; animation: none !important; }
-  [data-kx="magnetic"], [data-kx="tilt"] { transform: none !important; }
+  [data-kx="magnetic"] { translate: none !important; }
+  [data-kx="tilt"] { transform: none !important; }
+}
+
+@media print {
+  [data-kx], [data-kx] * { transition: none !important; animation: none !important; }
+  [data-kx="parallax"] { translate: none !important; }
+  .kx-copy, .kx-pause { display: none; }
 }
