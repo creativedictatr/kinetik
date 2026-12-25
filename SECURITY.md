@@ -2,7 +2,7 @@
 
 ## Supported version
 
-The newest version on the branch `main` gets fixes. Older versions do not.
+Version 1.2.x gets fixes. Older versions do not.
 
 ## Report a problem
 

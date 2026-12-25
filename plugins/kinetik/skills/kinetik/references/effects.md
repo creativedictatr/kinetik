@@ -4,9 +4,11 @@ Markup, options and styles for every effect. Options are read when the element i
 
 ## Reveals: split, stagger, scramble, count, draw
 
-- They wait with the class `kx-wait` until the element comes into view. The lowest 8 % of the screen does not count yet; at the end of the page everything on the screen counts. Then the class is `kx-in`, and `kx-done` when the effect has finished. An element is revealed once and never hidden again.
+- They wait with the class `kx-wait` until the element comes into view. While the page scrolls, the lowest 8 % of the screen does not count, so that an effect starts where it can be seen. What comes to rest there is revealed a moment later: a bar at the bottom, a message, the end of the page. An element that gets the keyboard focus is revealed at once.
+- Then the class is `kx-in`, and `kx-done` when the effect has finished. An element is revealed once and never hidden again.
 - `--kx-dur` (default `900ms`) and `--kx-ease` (default `cubic-bezier(.22, 1, .36, 1)`) set the length and the curve of `split` and `stagger`. Set them on `:root` or on any element.
-- `Kinetik.reveal(element)` starts a reveal at once, for example in a tab or a dialog that opens.
+- `Kinetik.reveal(element)` starts the reveals in an element at once, for example in a tab or a dialog that opens.
+- Printing finishes every effect first, so the paper shows the whole text and the final numbers.
 - The pieces an effect needs are taken away when it ends. The element then holds the text you wrote.
 
 ### split
@@ -24,6 +26,7 @@ Markup, options and styles for every effect. Options are read when the element i
 
 - `<em>`, `<strong>`, `<br>` and links inside the heading keep working.
 - Emoji, accented letters, joined scripts such as Arabic, and words with a no-break space stay whole.
+- A headline with a gradient in its letters (`background-clip: text`), underlined text and vertical text appear as one piece, because the look would not survive the cutting.
 - One heading or one short line per element, not a paragraph.
 
 ### stagger
@@ -54,6 +57,8 @@ The direct children fade in and rise in order. `data-kx-stagger` is `80` millise
 
 Counts the first number in the text up from zero and ends with the text exactly as you wrote it. `data-kx-duration` is `1400` milliseconds by default. It understands `12,400`, `1.234.567`, `1 234,5`, `1'234'567`, `1,23,45,678`, `0.75`, and signs and units around them. Numbers with more than 15 digits are left alone. Use it only for real figures.
 
+`1.000` is a thousand in German and one in English. A single dot before exactly three digits is therefore read in the language of the page, from the `lang` attribute; without one, as in English. A single comma before three digits always separates thousands. This only matters on the way up: the end is always the text you wrote.
+
 ### draw
 
 ```html
@@ -74,7 +79,9 @@ They work with a mouse or trackpad. On touch screens nothing happens.
 <a class="button" href="#install" data-kx="magnetic" data-kx-strength="0.3">Install</a>
 ```
 
-The element follows the pointer by a share of its distance from the middle: `0.35` by default, `0` is none, `1` sticks to the pointer. It uses the CSS property `translate`, so your own `transform` stays. It also sets a `transition` for `translate`; name `translate` in your own `transition` if you have one.
+The element follows the pointer by a share of its distance from the middle: `0.35` by default, `0` is none, `1` sticks to the pointer. The way is added to the place your page gives the element, so your own `translate`, `transform` and `transition` stay.
+
+A browser does not move elements that are `display: inline`, as links are. Kinetik makes such an element `inline-block`; `tilt` and `parallax` do the same.
 
 ### tilt
 
@@ -82,7 +89,7 @@ The element follows the pointer by a share of its distance from the middle: `0.3
 <article class="card" data-kx="tilt" data-kx-max="8">…</article>
 ```
 
-Turns the card by up to `data-kx-max` degrees (default `10`) and shows a glare. The effect uses the `transform`, the `transition` and the `::after` of the element, so put your own on an element inside. Give the card a `border-radius` if the glare should follow it.
+Turns the card by up to `data-kx-max` degrees (default `10`) and shows a glare. The effect uses the `transform`, the `transition` and the `::after` of the element, so put your own on an element inside. Your own `position`, `absolute` or `sticky` for example, stays. Give the card a `border-radius` if the glare should follow it.
 
 ### spotlight
 
@@ -100,7 +107,7 @@ The light uses the `::before` of the element and lies between its background and
 <img src="shape.svg" alt="" data-kx="parallax" data-kx-speed="0.2">
 ```
 
-Moves the element by its distance from the middle of the screen × speed. In the middle of the screen it stands where your layout puts it. A positive speed (default `0.2`) scrolls slower than the page, a negative one faster. It uses the CSS property `translate`, so your own `transform` stays. The box around it needs some room or `overflow: hidden`. For decoration, not for text.
+Moves the element by its distance from the middle of the screen × speed. In the middle of the screen it stands where your layout puts it. A positive speed (default `0.2`) scrolls slower than the page, a negative one faster. `1` is the highest: the element stays in the middle of the screen, and a higher number does the same, with a note in the console. The page never gets longer. Your own `translate` and `transform` stay. The box around it needs some room or `overflow: hidden`. For decoration, not for text.
 
 ### progress
 
@@ -120,7 +127,7 @@ The bar grows from left to right with the scroll position. The position is also 
 <style>[data-kx="marquee"] span { padding-right: 2em; }</style>
 ```
 
-The first child is the row. It is copied until the box is full and moves without a seam. Put the space between items into the items, as above, so that it is also there between the last and the first.
+The box has exactly one child, the row with the items. The row is copied until the box is full and moves without a seam. With no child or several nothing moves, and the console says why. Put the space between items into the items, as above, so that it is also there between the last and the first.
 
 | Option | Default | |
 | --- | --- | --- |
@@ -129,7 +136,8 @@ The first child is the row. It is copied until the box is full and moves without
 | `data-kx-copies` | `2` | least number of rows, the original included. Only for special layouts; the script adds what is missing |
 | `data-kx-controls` | on | `off` leaves the pause button out. Only when the page has its own `data-kx-pause` button |
 
-- It stops while the pointer is over it or something in it has the focus, and rests off the screen.
+- It stops while the pointer is over it or something in it has the focus, and rests off the screen. The pointer on the pause button does not count, so that Play works at once.
+- The copies follow the original: when the page changes the row, a price for example, they show the new one, and a click on a copy counts as a click on the original.
 - The pause button is called "Pause motion" for screen readers. On a page in another language use your own button.
 - A row with text only is read as one list. A row with links, images or buttons is read as it is, once, and a link that gets the focus is brought into view.
 - Without JavaScript, and with reduced motion, the row stands still and nothing is cut off.
@@ -198,28 +206,50 @@ function Hero({ title }) {
     const root = ref.current;
     window.Kinetik?.init(root);
     return () => window.Kinetik?.destroy(root);
-  }, []);
+  }, [title]);
   return <header ref={ref}><h1 key={title} data-kx="split">{title}</h1></header>;
 }
 ```
 
 - `init(element)` sets up the element and everything in it. Calling it again is safe: what is running is left alone. Pass the element, `ref.current`, not the ref.
-- `destroy(element)` stops the effects in it and gives back the markup as it was. `init` works again afterwards, as in React's strict mode.
+- `destroy(element)` stops the effects in it and gives back the markup as it was. `init` works again afterwards, as in React's strict mode. Keep the element in a variable, as above: at the end `ref.current` is `null`, and nothing would be stopped.
 - On a page rendered on a server, `init` has to run after hydration. `data-kx-manual` together with an effect hook does that.
-- A text that changes while its effect runs belongs to you: the new text stays. Give the element a `key` with the text, as above, if a new text should be revealed again.
+- The `key` makes a new element for a new text, and `[title]` runs `init` for it. Together they reveal the new text again. Without them a new text is simply there.
+- The page may change, add and remove content while an effect runs. What it writes stays.
 - If the script may arrive after the component, call `init` from the `onload` of the script too.
+- A carousel that copies its slides copies them as plain, visible content.
 
 ## JavaScript
 
 ```js
 Kinetik.init(element)      // set up everything inside element (default: the whole page)
 Kinetik.destroy(element)   // stop it and give back the markup (default: the whole page)
-Kinetik.reveal(element)    // start a waiting reveal now
+Kinetik.reveal(element)    // start the reveals that wait in element now
 Kinetik.pause()            // stop all endless motion; Kinetik.play() goes on
 Kinetik.version            // "1.2.0"
 ```
 
-An effect name that does not exist is reported in the console and changes nothing.
+`init` and `destroy` without an argument mean the whole page. `null` does not: it changes nothing and the console says so.
+
+The console says so when an effect cannot work: a name that does not exist, a ticker without its row, a `count` without a number, a `draw` without lines, a text effect without text. The element then stays as it is, readable.
+
+## Slow connections
+
+The browser shows the text before the script has arrived. On a slow connection a visitor therefore sees the headline, sees it vanish when Kinetik starts, and sees it come back with its effect. To avoid that, put this at the start of `<head>`:
+
+```html
+<style>
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .kx-early:not(.kx-js) :is([data-kx="split"], [data-kx="stagger"] > *, [data-kx="scramble"], [data-kx="count"], [data-kx="draw"]) { opacity: 0; }
+  }
+</style>
+<script>
+  document.documentElement.classList.add('kx-early');
+  setTimeout(function () { document.documentElement.classList.remove('kx-early'); }, 3000);
+</script>
+```
+
+It hides what is going to be revealed until Kinetik takes over, for 3 seconds at most. If the script never arrives, everything is visible after that; if it arrives later still, the text vanishes once, as without the snippet. Without JavaScript and with reduced motion everything is visible at once. The price: on a slow connection people see the headline later, and measurements of the loading time (LCP) count that. Under a strict content security policy both elements need a hash or a nonce.
 
 ## Browsers
 

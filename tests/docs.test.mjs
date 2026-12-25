@@ -17,6 +17,7 @@ const names = (text, pattern) => [...text.matchAll(pattern)].map(m => m[1]).sort
 
 const effects = JS.match(/var setups = \{([\s\S]*?)\};/)[1].match(/\w+(?=:)/g).sort();
 const backgrounds = names(CSS, /^\.kx-bg--(\w+) \{/gm);
+const shapes = names(read(skill, 'assets/kinetik.css'), /^\.(kx-(?:blob|orbit|eq)) \{/gm);
 const scenes = readdirSync(path.join(skill, 'scenes')).map(f => f.replace('.html', '')).sort();
 
 test('every link in the documents leads somewhere', () => {
@@ -34,12 +35,17 @@ test('every link in the documents leads somewhere', () => {
   assert.deepEqual(broken, []);
 });
 
-test('README, skill and reference name every effect, background and scene', () => {
+test('README, skill and reference name every effect, background, shape and scene', () => {
   assert.deepEqual(names(SKILL, /^\| `(\w+)` \| [^|]+ \| [^|]+ \|$/gm).filter(n => effects.includes(n)), effects, 'effects in SKILL.md');
   assert.deepEqual(names(README.match(/\*\*11 effects\*\*.*/)[0], /`(\w+)`/g), effects, 'effects in README.md');
   assert.deepEqual(names(EFFECTS, /^#{2,3} (\w+)$/gm).filter(n => effects.includes(n)), effects, 'effects in effects.md');
   assert.deepEqual(names(SKILL.match(/on a section: .*?\. /)[0], /`(\w+)`/g), backgrounds, 'backgrounds in SKILL.md');
   assert.deepEqual(names(README.match(/\*\*6 backgrounds\*\*.*/)[0], /`(\w+)`/g), backgrounds, 'backgrounds in README.md');
+  assert.deepEqual(names(SKILL.match(/three shapes for decoration: .*?\. /)[0], /`(kx-\w+)`/g), shapes, 'shapes in SKILL.md');
+  assert.deepEqual(names(README.match(/\*\*3 shapes\*\*.*/)[0], /`(kx-\w+)`/g), shapes, 'shapes in README.md');
+  assert.deepEqual(names(EFFECTS, /^<div class="(kx-\w+)"/gm), shapes, 'shapes in effects.md');
+  assert.deepEqual(names(GALLERY, /<div class="stage"><div class="(kx-\w+)"/g), shapes, 'shapes in the gallery');
+  assert.deepEqual(names(GALLERY, /class="kx-bg kx-bg--(\w+)"><\/div>/g), backgrounds, 'backgrounds in the gallery');
   assert.deepEqual(names(SKILL, /^\| `((?!data-kx)[a-z]+-[a-z-]+)` \|/gm), scenes, 'scenes in SKILL.md');
   assert.deepEqual(names(GALLERY, /href="[^"]*scenes\/([\w-]+)\.html"/g), scenes, 'scenes in the gallery');
   assert.match(README, new RegExp(`\\*\\*${scenes.length} scenes\\*\\*`));
@@ -78,6 +84,16 @@ test('every place names the same version', () => {
   const json = f => JSON.parse(read(root, f)), market = json('.claude-plugin/marketplace.json');
   const versions = { script: JS.match(/version: '([^']+)'/)[1], package: json('package.json').version, lock: json('package-lock.json').version, plugin: json('plugins/kinetik/.claude-plugin/plugin.json').version, marketplace: market.metadata.version, entry: market.plugins[0].version, reference: EFFECTS.match(/Kinetik\.version\s+\/\/ "([^"]+)"/)[1], changelog: read(root, 'CHANGELOG.md').match(/^## (\S+)/m)[1] };
   assert.equal(new Set(Object.values(versions)).size, 1, JSON.stringify(versions));
+  const [, supported] = read(root, 'SECURITY.md').match(/Version (\d+\.\d+)\.x gets fixes/);
+  assert.equal(supported, versions.package.replace(/\.\d+$/, ''), 'the version in SECURITY.md');
+});
+
+test('every test file has a command, and the documents name only commands that exist', () => {
+  const { scripts } = JSON.parse(read(root, 'package.json'));
+  for (const file of readdirSync(path.join(root, 'tests')).filter(f => f !== 'all.mjs')) assert.equal(Object.values(scripts).filter(s => s.endsWith(`tests/${file}`)).length, 1, `${file} has no command in package.json`);
+  const CONTRIBUTING = read(root, 'CONTRIBUTING.md');
+  for (const name of names(README + CONTRIBUTING, /npm run ([\w:]+)/g)) assert.ok(scripts[name], `npm run ${name} does not exist`);
+  for (const name of Object.keys(scripts).filter(n => n !== 'test')) assert.ok(CONTRIBUTING.includes(`npm run ${name}`), `CONTRIBUTING.md does not name npm run ${name}`);
 });
 
 test('the ZIP file holds the whole skill, with its license, and can be unpacked', () => {
