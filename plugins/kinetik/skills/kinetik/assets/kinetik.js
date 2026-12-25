@@ -5,13 +5,13 @@
  * Load this file with a deferred script element, then mark elements with data-kx="<effect>".
  * With the attribute data-kx-manual on that script element nothing starts until the page calls Kinetik.init().
  * Effects: split, stagger, scramble, count, draw, magnetic, tilt, spotlight, parallax, marquee, progress.
- * One IntersectionObserver, one animation loop, live prefers-reduced-motion handling, and a destroy() that
- * puts the markup back as it was.
+ * One animation loop, live prefers-reduced-motion handling, and a destroy() that puts the markup back as it was.
  */
 (function (global) {
   'use strict';
 
-  if (global.Kinetik) return;   // a second copy would run every effect twice
+  // A second copy would run every effect twice. An element with the id "Kinetik" is a global of that name, too.
+  if (global.Kinetik && global.Kinetik.version) return;
 
   var doc = global.document;
   var reduceQuery = global.matchMedia ? global.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
@@ -21,7 +21,10 @@
   var RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/, LTR = /[A-Za-z\u00aa-\u02b8\u0370-\u058f\u0900-\u1fff\u2c00-\ud7ff]/;
   var JOINED = /[\u0600-\u08ff\ufb50-\ufdff\ufe70-\ufeff]/;   // Arabic letters change shape next to each other
   var SCRAMBLE_GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&*+=<>/';
-  var styles = new WeakMap();   // the style attribute an element had before the first custom property of ours
+  var MARK = /^kx-(wait|in|done|lines|stroke|tilting|lit|split--.*)$/;   // the classes of an effect at work
+  var styles = new WeakMap();   // the style attribute an element had before the first change of ours
+  var staged = new WeakMap();   // text nodes that are shown by pieces of ours, and how to end that
+  var warned = new WeakSet();
   var FRAME = 1000 / 60;   // the smoothing constants below were tuned at 60 Hz
 
   var state = {
@@ -30,7 +33,8 @@
     loop: [],             // parallax, progress, marquee: { el, read, write }
     cleanups: [],         // page-level listeners
     held: [],             // endless animations of the page that pause() has stopped
-    observer: null, rafId: 0, lastT: 0, lastY: 0, velocity: 0, paused: false, started: false
+    observer: null, sight: null, watcher: null, busy: false, timer: 0,
+    rafId: 0, lastT: 0, lastY: 0, velocity: 0, paused: false, started: false
   };
 
   function list(nodes) { return Array.prototype.slice.call(nodes); }
@@ -42,6 +46,11 @@
   }
   function str(el, name, fallback) { return (el.getAttribute('data-kx-' + name) || fallback).toLowerCase(); }
 
+  function warn(el, text) {
+    if (!warned.has(el)) console.warn('Kinetik: ' + text, el);
+    warned.add(el);
+  }
+
   // Everything that changes the page also says how to undo it: `undo` is a list that destroy() runs backwards.
   function on(undo, target, type, fn, opts) {
     target.addEventListener(type, fn, opts || false);
@@ -52,6 +61,7 @@
     el.setAttribute(name, value);
     undo.push(function () { if (old === null) el.removeAttribute(name); else el.setAttribute(name, old); });
   }
+  function undoAll(undo) { while (undo.length) undo.pop()(); }
   // The effects steer the CSS with custom properties in the style attribute. A browser writes that whole attribute anew when
   // one property changes, Safari even turns "font: …" into twenty properties. So its text is kept until ours are gone.
   function keep(el) { if (!styles.has(el)) styles.set(el, el.getAttribute('style')); }
@@ -73,14 +83,73 @@
     if (!/--kx-/.test(el.getAttribute('style'))) styles.delete(el);
   }
 
+  // Nothing moves or turns an inline element, a link in a text for example. It becomes an inline-block, as long as the page
+  // shows it inline: that may be different on another screen width.
+  function block(el) {
+    var own = '', ours = false;
+    function reset() {   // unless the page has set another value since
+      if (ours && el.style.display === 'inline-block') el.style.display = own;
+      ours = false;
+    }
+    function fit() {
+      reset();
+      if (getComputedStyle(el).display !== 'inline') return;
+      own = el.style.display;
+      el.style.display = 'inline-block';
+      ours = true;
+    }
+    keep(el);
+    fit();
+    el.__kx.undo.push(reset);
+    on(el.__kx.undo, global, 'resize', fit);
+  }
+
+  /* ---------- changes the page makes ---------- */
+
+  // The page may change its content while an effect runs or a ticker shows copies of it. One MutationObserver tells;
+  // what the script changes itself goes through ours() and is not reported.
+  function ours(fn) {
+    if (state.busy || !state.watcher) return fn();
+    changed(state.watcher.takeRecords());
+    state.busy = true;
+    try { return fn(); } finally { state.busy = false; if (state.watcher) state.watcher.takeRecords(); }
+  }
+  function changed(records) {
+    if (records.length) ours(function () {
+      var tickers = state.live.filter(function (el) { return el.__kx.refresh; });
+      records.forEach(function (r) {
+        [r.target].concat(list(r.removedNodes)).forEach(function (n) { if (staged.has(n)) staged.get(n)(r.type === 'characterData'); });
+        list(r.addedNodes).forEach(function (n) { if (n.nodeType === 1) plain(n); });
+        if (r.type !== 'attributes' || !r.target.__kx) tickers = tickers.filter(function (el) {
+          if (!el.contains(r.target)) return true;
+          el.__kx.refresh();
+        });
+      });
+    });
+  }
+  // A carousel copies its slides. The copy of an element that waits or moves has our classes and pieces, but nothing would
+  // ever finish it. So it becomes what the page wrote.
+  function plain(root) {
+    [root].concat(list(root.querySelectorAll('[class*="kx-"],kx-v'))).forEach(function (n) {
+      var owner = n.closest('[data-kx]'), sr = n.previousSibling;
+      if (owner && owner.__kx) return;
+      if (n.nodeName === 'KX-V' && sr && sr.nodeName === 'KX-SR') { sr.replaceWith(sr.textContent); n.remove(); }
+      if (n.classList.contains('kx-br')) n.remove();   // a line break of ours, see respace()
+      list(n.classList).forEach(function (c) { if (MARK.test(c)) n.classList.remove(c); });
+      unset(n, ['i', 'step', 'len']);
+    });
+  }
+
   /* ---------- text ---------- */
 
-  // The text nodes an effect may change; a text effect inside another one keeps its own.
+  // The text nodes an effect may change; a text effect inside another one keeps its own, and so does a drawing.
   function textNodes(el) {
     var walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT, null), nodes = [];
-    while (walker.nextNode()) {
-      if (walker.currentNode.parentNode.closest('[data-kx="split"],[data-kx="scramble"],[data-kx="count"]') === el) nodes.push(walker.currentNode);
+    while (!el.ownerSVGElement && walker.nextNode()) {   // HTML inside an SVG text would not be shown
+      if (/\S/.test(walker.currentNode.nodeValue) &&
+        walker.currentNode.parentNode.closest('[data-kx="split"],[data-kx="scramble"],[data-kx="count"],svg,style,script') === el) nodes.push(walker.currentNode);
     }
+    if (!nodes.length) warn(el, el.getAttribute('data-kx') + ' needs HTML text, and there is none in this element');
     return nodes;
   }
   // What a reader sees as one character: emoji, flags and accented letters stay whole.
@@ -101,28 +170,25 @@
     sr.textContent = text;
     return sr;
   }
-  // Moves a text node into a wrapper that an effect may change on every frame and that readers do not hear; next to it
-  // stands the plain text for them. settle() puts the very same node back, because frameworks hold on to it.
+  // Empties a text node and shows its text in a wrapper beside it, which an effect may change on every frame and which
+  // readers do not hear; for them there is the plain text. The node itself stays where it is, because frameworks hold on to
+  // it: they may change or remove it, or put something next to it, at any moment.
   function stage(el, node) {
-    var sr = twin(node.nodeValue), eye = doc.createElement('kx-v');
-    eye.setAttribute('aria-hidden', 'true');
-    node.parentNode.insertBefore(sr, node);
-    node.parentNode.insertBefore(eye, node);
-    eye.appendChild(node);
-    el.__kx.staged.push(function () {
-      if (sr.parentNode) sr.parentNode.insertBefore(node, sr);   // otherwise the page has replaced its content meanwhile
+    var text = node.nodeValue, sr = twin(text), eye = doc.createElement('kx-v');
+    function end(written) {   // written: the page has a new text for this node, a live price for example
+      if (!staged.delete(node)) return;
       sr.remove();
       eye.remove();
-    });
+      if (!written) node.nodeValue = text;
+    }
+    eye.setAttribute('aria-hidden', 'true');
+    eye.textContent = text;
+    node.parentNode.insertBefore(eye, node.nextSibling);
+    node.parentNode.insertBefore(sr, eye);
+    node.nodeValue = '';
+    staged.set(node, end);
+    el.__kx.staged.push(end);
     return eye;
-  }
-  // A text that count or scramble paints. If the page writes its own text there meanwhile (a live price), that one stays.
-  function painted(el, node) {
-    var text = node.nodeValue, shown = text;
-    stage(el, node);
-    function paint(value) { if (node.nodeValue === shown) node.nodeValue = shown = value; }
-    el.__kx.staged.push(function () { paint(text); });
-    return paint;
   }
 
   // One-shot animation from 0 to 1.
@@ -130,7 +196,7 @@
     var rec = el.__kx, start = performance.now();
     (function frame(now) {
       var p = Math.min(1, Math.max(0, (now - start) / duration));
-      paint(p);
+      ours(function () { paint(p); });
       if (p < 1) rec.raf = requestAnimationFrame(frame);
     })(start);
   }
@@ -142,29 +208,39 @@
 
   function unwatch(el) {
     state.pending = state.pending.filter(function (p) { return p !== el; });
-    if (state.observer) state.observer.unobserve(el);
+    if (state.observer) { state.observer.unobserve(el); state.sight.unobserve(el); }
   }
   function reveal(el) {
-    var rec = el && el.__kx;
-    if (!rec || !rec.play || rec.shown) return;
-    rec.shown = true;
+    if (el.__kx.shown) return;
+    el.__kx.shown = true;
     unwatch(el);
     play(el);
   }
   // rec.play() builds the pieces in their first position and returns how long the effect takes; 0 means nothing moves.
   function play(el) {
-    var rec = el.__kx, time = reduced() ? 0 : rec.play();
-    if (time) el.getBoundingClientRect();   // the browser has to see the first position once, or nothing would move
-    el.classList.remove('kx-wait', 'kx-done');
-    el.classList.add('kx-in');
-    if (time) rec.timer = setTimeout(function () { settle(el); }, time); else settle(el);
+    ours(function () {
+      var rec = el.__kx, time = 0;
+      try { if (!reduced()) time = rec.play(); } catch (err) { console.error('Kinetik: the effect failed, the content is shown without it', el, err); }
+      if (time) el.getBoundingClientRect();   // the browser has to see the first position once, or nothing would move
+      el.classList.remove('kx-wait', 'kx-done');
+      el.classList.add('kx-in');
+      if (time) rec.timer = setTimeout(function () { settle(el); }, time); else settle(el);
+    });
   }
   function settle(el) {
-    var rec = el.__kx;
-    clearTimeout(rec.timer);
-    cancelAnimationFrame(rec.raf);
-    while (rec.staged.length) rec.staged.pop()();
-    el.classList.add('kx-done');
+    ours(function () {
+      clearTimeout(el.__kx.timer);
+      cancelAnimationFrame(el.__kx.raf);
+      undoAll(el.__kx.staged);
+      el.classList.add('kx-done');
+    });
+  }
+  // Brings everything to its place at once: for reduced motion, and before printing.
+  function finish() {
+    state.live.forEach(function (el) {
+      if (el.__kx.staged.length) settle(el);
+      if (el.__kx.still) el.__kx.still();
+    });
   }
 
   // Content is hidden by the class kx-wait and by nothing else, so whatever this script has not set up stays visible.
@@ -172,24 +248,31 @@
     var rec = el.__kx;
     rec.play = start;
     rec.undo.push(function () { unwatch(el); settle(el); });
-    if (reduced() || !('IntersectionObserver' in global)) { reveal(el); return; }
+    if (reduced() || !global.IntersectionObserver || el.contains(doc.activeElement)) { reveal(el); return; }
     if (!state.observer) {
-      // the bottom 8% of the screen does not count, so a reveal starts where it can be seen
+      // the bottom 8% of the screen does not count at first, so a reveal starts where it can be seen
       state.observer = new IntersectionObserver(function (entries) {
-        entries.forEach(function (entry) { if (entry.isIntersecting) reveal(entry.target); });
+        entries.forEach(function (entry) { if (entry.isIntersecting && entry.target.__kx) reveal(entry.target); });
       }, { rootMargin: '0px 0px -8% 0px' });
+      state.sight = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) { if (entry.target.__kx) entry.target.__kx.near = entry.isIntersecting; });
+        rest();
+      }, { threshold: [0, 1] });
     }
     el.classList.add('kx-wait');
     state.pending.push(el);
     state.observer.observe(el);
+    state.sight.observe(el);
   }
-  // At the end of the page nothing can scroll out of that bottom strip any more, so all that is on screen counts.
-  function revealAtEnd() {
-    if (!state.pending.length || scrollTop() + global.innerHeight < doc.documentElement.scrollHeight - 2) return;
-    state.pending.slice().forEach(function (el) {
-      var r = el.getBoundingClientRect();
-      if (r.bottom > 0 && r.top < global.innerHeight) reveal(el);
-    });
+  // What stands in that strip when nothing scrolls any more has arrived: a bar at the bottom, a message, the end of the page.
+  function rest() {
+    clearTimeout(state.timer);
+    state.timer = setTimeout(function () {
+      state.pending.slice().forEach(function (el) {
+        var r = el.getBoundingClientRect();
+        if (el.__kx.near && r.top > -1 && r.bottom < global.innerHeight + 1) reveal(el);
+      });
+    }, 150);
   }
 
   // How long a reveal lasts: --kx-dur, which a page may have changed.
@@ -215,18 +298,22 @@
     });
     return out;
   }
-  // Boxes lose the kerning between them. This gives every box the distance to the one before it that the text had there, so
-  // no letter jumps and no line breaks elsewhere when the boxes become a text again.
+  // Boxes lose the kerning between them, and break into lines by other rules than a text. This gives every box the distance
+  // to the one before it that the text had there, and every line the start it had, so nothing jumps when the boxes become a
+  // text again.
   function respace(el, units, rtl) {
     if (getComputedStyle(el).whiteSpace !== 'normal') return;
     function rect(n) { return n.getBoundingClientRect(); }
     function start(r) { return rtl ? -r.right : r.left; }
-    var own = el.style.whiteSpace, ends = null;
-    el.style.whiteSpace = 'nowrap';   // measured in one line, or a lost kerning could already have broken it elsewhere
+    function apart(a, b) { return Math.abs(a.bottom - b.bottom) > Math.max(a.height, b.height) / 2; }   // on two lines
+    var ends = null;
+    el.classList.add('kx-lines');
+    el.__kx.staged.push(function () { el.classList.remove('kx-lines'); });
     var now = units.map(function (u) { return rect(u.el); }), eyes = units.map(function (u) { return rect(u.eye); });
+    var rows = units.map(function (u) { return rect(u.el.parentNode); });   // the words; the pieces in them are already lowered
     // Safari gives the place of a letter in whole pixels, which is too rough. There every piece gets a ruler: the text up to
     // its end in a box of its own, because the width of a box is exact.
-    if (units.some(function (u, i) { return u.was.width - now[i].width > 0.05; })) {
+    if (units.some(function (u, i) { return !u.hyphen && u.was.width - now[i].width > 0.05; })) {
       var rulers = units.map(function (u) {
         var ruler = doc.createElement('kx-w');
         ruler.style.position = 'absolute';
@@ -237,11 +324,27 @@
       ends = rulers.map(function (r) { return rect(r).width; });
       rulers.forEach(function (r) { r.remove(); });
     }
-    el.style.whiteSpace = own;
+    function newLine(at, first) {
+      if (first) {   // in front of the <em> or link that starts here, or its padding would stay on the line before
+        if (/flex|grid/.test(getComputedStyle(at.parentNode.parentNode).display)) return;
+        at = at.parentNode;
+        for (var before = at; at.parentNode !== el; at = before = at.parentNode) {
+          while (before.previousSibling && (before.previousSibling.nodeName === 'KX-SR' || before.previousSibling.nodeValue === '')) before = before.previousSibling;
+          if (before.previousSibling) break;
+        }
+      }
+      var br = at.parentNode.insertBefore(doc.createElement('br'), at);
+      br.className = 'kx-br';
+      el.__kx.staged.push(function () { br.remove(); });
+    }
     var rest = 0;   // browsers place boxes in steps of 1/64 px; what a step leaves over goes to the next box, or it would add up
     units.forEach(function (u, i) {
       var a = units[i - 1], first = !a || a.eye !== u.eye, gap;
-      if (a && Math.abs(a.was.bottom - u.was.bottom) > Math.max(a.was.height, u.was.height) / 2) { rest = 0; return; }   // it starts a new line
+      if (a && apart(a.was, u.was)) {
+        rest = 0;
+        if (!apart(rows[i - 1], rows[i])) newLine(u.el.parentNode, first);   // otherwise the page breaks the line itself
+        return;
+      }
       if (ends) gap = ends[i] - now[i].width - (first ? 0 : ends[i - 1] - now[i - 1].width) - start(now[i]) + start(first ? eyes[i] : now[i - 1]);
       else gap = a ? start(u.was) - start(a.was) - start(now[i]) + start(now[i - 1]) : 0;
       var step = Math.round((gap + rest) * 64) / 64;
@@ -250,25 +353,79 @@
     });
   }
 
-  // split: words (or characters) of every text node rise one after the other; <br>, <em> and links stay as they are.
+  // Some looks do not survive being cut into boxes: 2 is a gradient that shines through the letters, 1 a line that runs
+  // under them, or vertical text.
+  function uncut(el) {
+    var s = getComputedStyle(el);
+    return /text/.test(s.webkitBackgroundClip || s.backgroundClip) ? 2 :
+      !/none/.test(s.textDecorationLine) || !/^horizontal/.test(s.writingMode) ? 1 : 0;
+  }
+  // Adds a way to the place the page gives an element, and leaves that place, its style and its transitions alone.
+  function glide(el, from, to, time) {
+    return el.animate({ translate: [from, to] }, { duration: time, easing: curve(el), fill: 'forwards', composite: 'add' });
+  }
+  function curve(el) { return getComputedStyle(el).getPropertyValue('--kx-ease').trim() || 'ease-out'; }
+
+  // split: words (or characters) of every text node rise one after the other; <br> and <em> stay as they are.
   function setupSplit(el) {
     observe(el, function () {
       var mode = str(el, 'mode', 'rise'), units = [], range = doc.createRange();   // rise | blur | chars
-      if (!/^(rise|blur|chars)$/.test(mode)) mode = 'rise';
+      if (!/^(rise|blur|chars)$/.test(mode)) { warn(el, 'split has the modes rise, blur and chars, not "' + mode + '"'); mode = 'rise'; }
+      var around = [];
+      for (var p = el.parentElement; p; p = p.parentElement) around.push(p);
+      if (around.some(function (n) { return uncut(n) === 2; })) return 0;   // a part that moves would leave the gradient around it
+      if (around.concat(el, list(el.querySelectorAll('*'))).some(uncut)) {   // it appears as one piece
+        var time = revealTime(el), rise = glide(el, '0 .4em', '0 0', time), fade = el.animate([{ opacity: 0 }, {}], { duration: time, easing: curve(el) });
+        el.__kx.staged.push(function () { rise.cancel(); fade.cancel(); });
+        return time;
+      }
       var step = num(el, 'stagger', mode === 'chars' ? 22 : 60), rtl = getComputedStyle(el).direction === 'rtl';
+      function rects(node, from, to) {
+        range.setStart(node, from);
+        range.setEnd(node, to);
+        return list(range.getClientRects()).filter(function (r) { return r.width; });
+      }
+      // The place of a piece in its line. A browser may add the hyphen or an empty box at the end of the line before.
+      function box(node, from, to) {
+        var all = rects(node, from, to), last = all[all.length - 1], left, right;
+        if (!last) return range.getBoundingClientRect();
+        all = all.filter(function (r) { return Math.abs(r.top - last.top) < last.height / 2; });
+        left = Math.min.apply(null, all.map(function (r) { return r.left; }));
+        right = Math.max.apply(null, all.map(function (r) { return r.right; }));
+        return { left: left, right: right, width: right - left, top: last.top, bottom: last.bottom, height: last.height };
+      }
       var texts = textNodes(el).map(function (node) {   // first measure everything, then change it
-        var at = 0;
-        return { node: node, parts: words(node.nodeValue, rtl).map(function (text) {
-          var whole = mode !== 'chars' || JOINED.test(text) || (rtl ? LTR : RTL).test(text);
-          var blank = /^[ \t\r\n\f]/.test(text), pieces = blank ? [] : whole ? [text] : characters(text);
-          if (blank) at += text.length;
-          return { text: text, units: pieces.map(function (piece) {
-            range.setStart(node, at);
-            range.setEnd(node, at += piece.length);
-            return { text: piece, was: range.getBoundingClientRect() };
-          }) };
-        }) };
+        var at = 0, parts = [], style = getComputedStyle(node.parentNode);
+        words(node.nodeValue, rtl).forEach(function (text) {
+          if (/^[ \t\r\n\f]/.test(text)) { parts.push({ text: text, units: [] }); at += text.length; return; }
+          var chars = mode === 'chars' && !JOINED.test(text) && !(rtl ? LTR : RTL).test(text) && style.textTransform !== 'capitalize';
+          lines(node, at, text).forEach(function (line, i, all) {
+            var units = [];
+            (chars ? characters(line) : [line]).forEach(function (piece) {
+              var was = box(node, at, at += piece.length);
+              if (was.width || !units.length) units.push({ text: piece, was: was });
+              else units[units.length - 1].text += piece;   // a soft hyphen
+            });
+            // the browser shows a hyphen where a soft one, or its dictionary, let it break the word
+            units[units.length - 1].hyphen = i < all.length - 1 && (/\u00ad$/.test(line) ||
+              ((style.hyphens || style.webkitHyphens) === 'auto' && /[A-Za-z\u00aa-\u0587]$/.test(line)));
+            parts.push({ text: line, units: units });
+          });
+        });
+        return { node: node, parts: parts };
       });
+      // A browser also breaks lines inside a word, after a hyphen for example. The word is cut where that has happened.
+      function lines(node, at, text) {
+        var out = [''], all = rects(node, at, at + text.length), last;
+        if (!all.length || all[all.length - 1].top - all[0].top < all[0].height / 2) return [text];
+        characters(text).forEach(function (c) {
+          var r = box(node, at, at += c.length);
+          if (r.width && last && r.top - last.top > r.height / 2) out.push('');
+          if (r.width) last = r;
+          out[out.length - 1] += c;
+        });
+        return out;
+      }
       texts.forEach(function (t) {
         var eye = stage(el, t.node), before = '';
         eye.textContent = '';
@@ -293,6 +450,7 @@
       el.classList.add('kx-split--' + mode);
       el.__kx.staged.push(function () { el.classList.remove('kx-split--' + mode); unset(el, ['step']); });
       respace(el, units, rtl);
+      units.forEach(function (u) { if (u.hyphen) u.el.textContent += '\u2010'; });
       return revealTime(el) + step * units.length + 60;
     });
   }
@@ -314,17 +472,17 @@
     observe(el, function () {
       var total = 0, duration = num(el, 'duration', 900);
       if (!(duration > 0)) return 0;
-      var parts = textNodes(el).filter(function (n) { return /\S/.test(n.nodeValue); }).map(function (node) {
+      var parts = textNodes(el).map(function (node) {
         var chars = characters(node.nodeValue);
         total += chars.length;
-        return { chars: chars, paint: painted(el, node) };
+        return { chars: chars, eye: stage(el, node) };
       });
       tween(el, duration, function (p) {
         var settled = Math.floor(p * total);
         parts.forEach(function (part) {
-          part.paint(part.chars.map(function (c) {
+          part.eye.textContent = part.chars.map(function (c) {
             return settled-- > 0 || !c.trim() ? c : SCRAMBLE_GLYPHS[(Math.random() * SCRAMBLE_GLYPHS.length) | 0];
-          }).join(''));
+          }).join('');
         });
       });
       return duration;
@@ -332,6 +490,12 @@
     if (el.hasAttribute('data-kx-hover')) on(rec.undo, el, 'pointerenter', function () {
       if (rec.shown && !reduced()) { settle(el); play(el); }
     });
+  }
+
+  // Does the language of an element write one and a half as 1.5? Without a lang attribute, yes.
+  function dotted(el) {
+    var home = el.closest('[lang]');
+    try { return (1.5).toLocaleString((home && home.lang) || 'en').charAt(1) === '.'; } catch (err) { return true; }
   }
 
   // count: animates the first number in the text and ends on the text exactly as it was written.
@@ -345,14 +509,18 @@
         match = n.nodeValue.match(/\d{1,3}(?:[ \u00a0\u2009\u202f'\u2019]\d{3})+(?!\d)(?:[.,]\d+)?|\d+(?:[.,]\d+)*/);
         return match;
       });
-      // no number, or more digits than a number can hold
-      if (!match || match[0].replace(/\D/g, '').length > 15 || !(duration > 0)) return 0;
+      if (!match || match[0].replace(/\D/g, '').length > 15) {
+        if (node) warn(el, 'count needs a number with 15 digits at most');
+        return 0;
+      }
+      if (!(duration > 0)) return 0;
       var text = node.nodeValue, raw = match[0], marks = raw.match(/\D/g) || [], last = marks[marks.length - 1];
       var tail = raw.length - raw.lastIndexOf(last) - 1;
-      // Digits after the decimal mark, to show 0.5 and not 5 on the way up. A lone comma before exactly three digits groups.
+      // Digits after the decimal mark, to show 0.5 and not 5 on the way up. A lone mark before exactly three digits groups:
+      // a comma always, a dot where the language of the page writes 1.5 with another mark.
       var decimals = (last === '.' || last === ',') && marks.indexOf(last) === marks.length - 1 &&
-        (marks.length > 1 || last === '.' || tail !== 3 || raw.charAt(0) === '0') ? tail : 0;
-      var target = parseInt(raw.replace(/\D/g, ''), 10), paint = painted(el, node);
+        (marks.length > 1 || tail !== 3 || raw.charAt(0) === '0' || (last === '.' && dotted(el))) ? tail : 0;
+      var target = parseInt(raw.replace(/\D/g, ''), 10), eye = stage(el, node);
       function write(value) {
         var digits = String(value), out = '';
         while (digits.length <= decimals) digits = '0' + digits;
@@ -362,8 +530,8 @@
         return out;
       }
       tween(el, duration, function (p) {
-        paint(p === 1 ? text : text.slice(0, match.index) + write(Math.round(target * (1 - Math.pow(1 - p, 4)))) +
-          text.slice(match.index + raw.length));
+        eye.textContent = p === 1 ? text : text.slice(0, match.index) + write(Math.round(target * (1 - Math.pow(1 - p, 4)))) +
+          text.slice(match.index + raw.length);
       });
       return duration;
     });
@@ -373,6 +541,10 @@
   function setupDraw(el) {
     observe(el, function () {
       var step = num(el, 'stagger', 120), shapes = list(el.querySelectorAll('path, line, polyline, polygon, circle, rect, ellipse'));
+      if (!shapes.some(function (shape) { return getComputedStyle(shape).stroke !== 'none'; })) {
+        warn(el, 'draw needs an <svg> in the page, with shapes that have a stroke');
+        return 0;
+      }
       shapes.forEach(function (shape, i) {
         var len = parseFloat(shape.getAttribute('pathLength')) || (shape.getTotalLength ? shape.getTotalLength() : 1000);
         if (getComputedStyle(shape).vectorEffect === 'non-scaling-stroke') {   // dashes are then measured on screen
@@ -395,25 +567,50 @@
 
   /* ---------- pointer effects (magnetic, tilt, spotlight): mouse and trackpad only ---------- */
 
+  // From the screen into the px of an element: a box around it may be scaled or turned.
+  function inward(el) {
+    for (var m = new DOMMatrix(); el; el = el.parentElement) {
+      var s = getComputedStyle(el), size = (s.scale || '').split(' ').map(parseFloat);
+      m = new DOMMatrix().rotateSelf(parseFloat(s.rotate) || 0).scaleSelf(size[0] || 1, size[1] || size[0] || 1)
+        .multiplySelf(new DOMMatrix(s.transform)).multiplySelf(m);
+    }
+    return new DOMMatrix([m.a, m.b, m.c, m.d, 0, 0]).inverse();
+  }
+  // The pointer, seen from the middle of an element.
+  function pointer(el, e, m) {
+    var r = el.getBoundingClientRect();
+    return m.transformPoint({ x: e.clientX - r.left - r.width / 2, y: e.clientY - r.top - r.height / 2 });
+  }
+
   function setupMagnetic(el) {
     if (!finePointer.matches) return;
-    var undo = el.__kx.undo, strength = num(el, 'strength', 0.35);
-    on(undo, el, 'pointermove', function (e) {
+    var rec = el.__kx, strength = num(el, 'strength', 0.35), run = null, from = [0, 0], to = [0, 0];
+    block(el);
+    function now() {   // it may still be on its way
+      var p = run ? run.effect.getComputedTiming().progress : 0;
+      return [from[0] + (to[0] - from[0]) * p, from[1] + (to[1] - from[1]) * p];
+    }
+    function px(at) { return at[0].toFixed(2) + 'px ' + at[1].toFixed(2) + 'px'; }
+    function go(x, y) {
+      from = now();
+      to = [x, y];
+      if (run) run.cancel();
+      run = glide(el, px(from), px(to), 450);
+    }
+    on(rec.undo, el, 'pointermove', function (e) {
       if (reduced()) return;
-      var r = el.getBoundingClientRect(), now = (getComputedStyle(el).translate || '').split(' ').map(parseFloat);
-      var x = r.left - (now[0] || 0) + r.width / 2, y = r.top - (now[1] || 0) + r.height / 2;   // its middle without the effect
-      set(el, 'mx', ((e.clientX - x) * strength).toFixed(2) + 'px');
-      set(el, 'my', ((e.clientY - y) * strength).toFixed(2) + 'px');
+      var p = pointer(el, e, inward(el.parentElement)), at = now();
+      go((p.x + at[0]) * strength, (p.y + at[1]) * strength);
     });
-    on(undo, el, 'pointerleave', function () {
-      set(el, 'mx', '0px');
-      set(el, 'my', '0px');
-    });
+    on(rec.undo, el, 'pointerleave', function () { if (run) go(0, 0); });
+    rec.still = function () { if (run) run.cancel(); run = null; };
+    rec.undo.push(rec.still);
   }
 
   function setupTilt(el) {
     if (!finePointer.matches) return;
     var undo = el.__kx.undo, max = num(el, 'max', 10);
+    block(el);
     on(undo, el, 'pointermove', function (e) {
       if (reduced()) return;
       var r = el.getBoundingClientRect();
@@ -436,9 +633,9 @@
     if (!finePointer.matches) return;
     var undo = el.__kx.undo;
     on(undo, el, 'pointermove', function (e) {
-      var r = el.getBoundingClientRect();
-      set(el, 'sx', (e.clientX - r.left).toFixed(0) + 'px');
-      set(el, 'sy', (e.clientY - r.top).toFixed(0) + 'px');
+      var p = pointer(el, e, inward(el));
+      set(el, 'sx', (p.x + el.offsetWidth / 2).toFixed(0) + 'px');
+      set(el, 'sy', (p.y + el.offsetHeight / 2).toFixed(0) + 'px');
       el.classList.add('kx-lit');
     });
     on(undo, el, 'pointerleave', function () { el.classList.remove('kx-lit'); });
@@ -467,24 +664,33 @@
     state.rafId = state.loop.length ? requestAnimationFrame(tick) : 0;
   }
 
-  // parallax: moves an element by its distance from the middle of the screen × speed. It writes `translate`, so the
-  // element's own transform stays.
+  // parallax: moves an element by its distance from the middle of the screen × speed.
   function setupParallax(el) {
-    var speed = num(el, 'speed', 0.2), own = el.style.translate, shift = 0, next = 0;
-    keep(el);
+    var rec = el.__kx, speed = num(el, 'speed', 0.2), shift = 0, next = 0, run = null;
+    if (speed > 1) {
+      warn(el, 'the parallax speed ' + speed + ' is too high; 1 already keeps an element in the middle of the screen');
+      speed = 1;
+    }
+    block(el);
+    function move(y) {
+      var way = '0 ' + y + 'px';
+      shift = y;
+      if (!y) { if (run) run.cancel(); run = null; return; }
+      if (run) { run.effect.setKeyframes({ translate: [way, way] }); return; }
+      run = glide(el, way, way, 1);
+      run.pause();   // a finished one could be thrown away by the browser
+    }
     follow(el, function (f) {
       if (f.still) { next = 0; return; }
       var r = el.getBoundingClientRect();
-      var center = r.top - shift + r.height / 2 - f.vh / 2;     // where it would be without the effect
-      // Once it is off the screen it stops moving. Otherwise a layer at the end would push the page longer.
-      var reach = speed < 1 ? (f.vh + r.height) / 2 / (1 - speed) : Infinity;
-      next = Math.round(-Math.max(-reach, Math.min(reach, center)) * speed * 10) / 10;
-    }, function () {
-      if (next === shift) return;
-      shift = next;
-      el.style.translate = shift ? '0 ' + shift + 'px' : own;
-    });
-    el.__kx.undo.push(function () { el.style.translate = own; });
+      var home = el.offsetParent, zoom = (home && home.getBoundingClientRect().width / home.offsetWidth) || 1;   // of a scaled box around it
+      var center = r.top - shift * zoom + r.height / 2 - f.vh / 2;     // where it would be without the effect
+      var reach = (f.vh + r.height) / 2 / (1 - speed);           // once it is off the screen it stops moving
+      var room = Math.max(0, Math.floor(f.max + f.vh - f.y - r.bottom + shift * zoom));   // to the end of the page, which must not grow
+      next = Math.round(Math.min(room, -Math.max(-reach, Math.min(reach, center)) * speed) / zoom * 10) / 10;
+    }, function () { if (next !== shift) move(next); });
+    rec.still = function () { move(0); };
+    rec.undo.push(rec.still);
   }
 
   // progress: writes how far the page is scrolled, 0 to 1, to --kx-p.
@@ -496,41 +702,73 @@
     });
   }
 
-  // marquee: repeats the first child until it covers the box and moves the row without a seam.
+  // marquee: repeats its row until it covers the box and moves the rows without a seam.
   function setupMarquee(el) {
     var track = el.firstElementChild;
-    if (!track) return;
+    if (el.children.length !== 1 || list(el.childNodes).some(function (n) { return n.nodeType === 3 && n.nodeValue.trim(); })) {
+      warn(el, 'a ticker needs one child, the row with the items: <div data-kx="marquee"><div>…</div></div>');
+      return false;
+    }
     var FOCUSABLE = 'a[href],button,input,select,textarea,[tabindex]';
-    var undo = el.__kx.undo, copies = [], btn = null;
+    var undo = el.__kx.undo, shown = [], copies, master, btn = null;
     var least = Math.max(2, num(el, 'copies', 2));
     var speed = num(el, 'speed', 60);              // px per second
     var left = str(el, 'direction', 'left') !== 'right';
-    var width = 0, room = 0, rtl = false, offset = 0, boost = 0, hover = false, focus = false, seen = true;
+    var sizes, fade = '', width = 0, room = 0, rtl = false, offset = 0, boost = 0, hover = false, focus = false, seen = true;
 
-    // copies are for the eye only: silent for readers, out of the tab order, and without a second set of ids
-    var master = track.cloneNode(true);
-    master.setAttribute('aria-hidden', 'true');
-    master.classList.add('kx-copy');
-    [master].concat(list(master.querySelectorAll('[id]'))).forEach(function (n) { n.removeAttribute('id'); });
-    list(master.querySelectorAll(FOCUSABLE)).forEach(function (n) { n.setAttribute('tabindex', '-1'); });
     function fill() {
       var need = Math.min(100, Math.max(least, width ? Math.ceil(room / width) + 1 : 0));
-      while (copies.length + 1 < need) {
-        copies.push(master.cloneNode(true));
-        el.insertBefore(copies[copies.length - 1], btn);
+      if (copies.length + 1 < need) ours(function () {
+        while (copies.length + 1 < need) {
+          copies.push(master.cloneNode(true));
+          el.insertBefore(copies[copies.length - 1], btn);
+        }
+      });
+    }
+    // Runs again when the page changes the row, so that a price is the same in every copy.
+    function build() {
+      undoAll(shown);
+      copies = [];
+      if (track.parentNode !== el) track = list(el.children).filter(function (n) { return n !== btn; })[0];
+      if (!track) { track = doc.createElement('div'); return; }   // the page has taken its row away
+      watch();
+      // copies are for the eye only: silent for readers, out of the tab order, and without a second set of ids
+      master = track.cloneNode(true);
+      plain(master);
+      master.setAttribute('aria-hidden', 'true');
+      master.classList.add('kx-copy');
+      [master].concat(list(master.querySelectorAll('[id]'))).forEach(function (n) { n.removeAttribute('id'); });
+      list(master.querySelectorAll(FOCUSABLE)).forEach(function (n) { n.setAttribute('tabindex', '-1'); });
+      // Links, images and controls stay in the original track for readers and keyboards; only a text ticker
+      // is swapped for a twin, so its items are read once as a list ("a, b, c") instead of run together.
+      if (!track.querySelector(FOCUSABLE + ',img,svg,video,picture') && !el.hasAttribute('aria-label')) {
+        var items = list(master.children).map(function (c) { return c.textContent.trim(); }).filter(Boolean);
+        var sr = el.insertBefore(twin(items.length > 1 ? items.join(', ') : readable(master)), track);
+        setAttr(shown, track, 'aria-hidden', 'true');
+        shown.push(function () { sr.remove(); });
       }
+      shown.push(function () { copies.forEach(function (c) { c.remove(); }); });
+      fill();
     }
-    undo.push(function () { copies.forEach(function (c) { c.remove(); }); });
+    function watch() {
+      state.watcher.observe(track, { attributes: true, childList: true, characterData: true, subtree: true });
+      if (sizes) sizes.observe(track);
+      room = 0;
+    }
+    undo.push(function () { undoAll(shown); });
+    el.__kx.refresh = build;
 
-    // Links, images and controls stay in the original track for readers and keyboards; only a text ticker
-    // is swapped for a twin, so its items are read once as a list ("a, b, c") instead of run together.
-    if (!track.querySelector(FOCUSABLE + ',img,svg,video,picture') && !el.hasAttribute('aria-label')) {
-      var items = list(track.children).map(function (c) { return c.textContent.trim(); }).filter(Boolean);
-      var text = items.length > 1 ? items.join(', ') : readable(track);
-      setAttr(undo, track, 'aria-hidden', 'true');
-      var sr = el.insertBefore(twin(text), el.firstChild);
-      undo.push(function () { sr.remove(); });
-    }
+    // A copy looks like the original, so a click on it counts as one on the original. A link opened in a new tab works anyway.
+    on(undo, el, 'click', function (e) {
+      var copy = e.target.closest('.kx-copy');
+      if (!copy || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      function all(row) { return [row].concat(list(row.querySelectorAll('*')).filter(function (n) { return !/^kx-/i.test(n.nodeName); })); }
+      var target = e.target;
+      while (/^kx-/i.test(target.nodeName)) target = target.parentNode;   // a letter of an effect inside the ticker
+      e.preventDefault();
+      e.stopPropagation();
+      (all(track)[all(copy).indexOf(target)] || track).dispatchEvent(new MouseEvent('click', e));
+    }, true);
 
     // On a right-to-left page the copies stand to the left of the original, so the row starts one round further right.
     function place() {
@@ -538,10 +776,11 @@
       set(el, 'x', ((left ? -m : m - width) + (rtl ? width : 0)).toFixed(2) + 'px');
     }
     // WCAG 2.2.2: motion that runs on its own for more than 5 s needs a way to stop it.
-    on(undo, el, 'pointerenter', function () { hover = true; });
+    // The pause button must not hold the ticker itself, neither with the pointer nor with the focus, or "Play" would do nothing.
+    on(undo, el, 'pointerover', function (e) { hover = !e.target.closest('.kx-pause'); });
     on(undo, el, 'pointerleave', function () { hover = false; });
     on(undo, el, 'focusin', function (e) {
-      if (e.target.closest('.kx-pause')) return;   // the button itself must not hold the ticker, or "Play" would do nothing
+      if (e.target.closest('.kx-pause')) return;
       focus = true;
       var b = e.target.getBoundingClientRect(), box = el.getBoundingClientRect(), row = track.getBoundingClientRect();
       if (!reduced() && width && track.contains(e.target) && (b.left < box.left || b.right > box.right)) {
@@ -563,8 +802,7 @@
       undo.push(function () { btn.remove(); });
     }
     if (global.ResizeObserver) {   // late fonts and images change the width, not only the window
-      var sizes = new ResizeObserver(function () { room = 0; });
-      sizes.observe(track);
+      sizes = new ResizeObserver(function () { room = 0; });
       sizes.observe(el);
       undo.push(function () { sizes.disconnect(); });
     }
@@ -573,19 +811,26 @@
       sight.observe(el);
       undo.push(function () { sight.disconnect(); });
     }
-    fill();
+    build();
     setAttr(undo, el, 'data-kx-run', '');   // an attribute, because frameworks rewrite the class attribute
 
     follow(el, function (f) {
-      if (f.still || room) return;
-      var was = width, step = copies[0].getBoundingClientRect().left - track.getBoundingClientRect().left;
+      if (f.still || room || !copies.length) return;
+      var was = width, a = track.getBoundingClientRect(), b = copies[0].getBoundingClientRect();
+      var step = inward(el).transformPoint({ x: b.left - a.left, y: b.top - a.top }).x;
       rtl = step < 0;
       width = Math.abs(step);   // from one copy to the next, so gaps and margins are part of the round
       room = el.clientWidth;
+      // The row fades out in front of the button. Not on a strip with a background or a line of its own, which would fade
+      // too, and not on one that is lower than the button, because Safari would cut the button off.
+      var s = getComputedStyle(el);
+      fade = btn && el.clientHeight >= 32 && el.clientHeight === el.offsetHeight && s.backgroundImage === 'none' &&
+        /^(rgba\(0, 0, 0, 0\)|transparent)$/.test(s.backgroundColor) ? 'fade' : '';
       if (was) offset *= width / was;   // keep the same item in the same place
     }, function (f) {
-      if (f.still) return;
+      if (f.still || !copies.length) return;
       fill();
+      if (el.getAttribute('data-kx-run') !== fade) el.setAttribute('data-kx-run', fade);
       if (state.paused || hover || focus || !seen) return;   // holds its place, resumes from there
       var keep = Math.pow(0.92, f.k);
       boost = boost * keep + Math.min(Math.abs(state.velocity), 60) * (1 - keep);
@@ -601,7 +846,7 @@
     btn.setAttribute('aria-pressed', state.paused ? 'true' : 'false');
     if (btn.classList.contains('kx-pause')) {
       btn.setAttribute('aria-label', 'Pause motion');
-      var glyph = doc.createElement('span');
+      var glyph = doc.createElement('kx-i');   // not a span, which a page may have styled in its ticker
       glyph.setAttribute('aria-hidden', 'true');
       glyph.textContent = state.paused ? '\u25b6\ufe0e' : '\u2161';   // fe0e: a plain glyph, not the emoji phones would draw
       btn.textContent = '';
@@ -618,13 +863,13 @@
       state.held.push(a);
     });
   }
-  function setPaused(value) {
+  function setPaused(value) { ours(function () {
     state.paused = !!value;
     doc.documentElement.classList.toggle('kx-paused', state.paused);
     holdLoops();
     if (!state.paused) state.held.splice(0).forEach(function (a) { if (a.playState === 'paused') a.play(); });
     list(doc.querySelectorAll('[data-kx-pause]')).forEach(function (btn) { if (btn.__kx) paintPause(btn); });
-  }
+  }); }
   function bindPause(btn) {
     if (btn.__kx) return;
     btn.__kx = { undo: [], staged: [] };
@@ -646,77 +891,105 @@
     if (state.started) return;
     state.started = true;
     doc.documentElement.classList.add('kx-js');
+    state.watcher = new MutationObserver(changed);
     function onReduce() {
       doc.documentElement.classList.toggle('kx-reduced', reduced());
       if (!reduced()) return;
       state.pending.slice().forEach(reveal);
-      state.live.forEach(function (el) { if (el.__kx.staged.length) settle(el); });   // a count that is still running, too
+      finish();
     }
     onReduce();
     if (reduceQuery.addEventListener) on(state.cleanups, reduceQuery, 'change', onReduce);
-    on(state.cleanups, global, 'scroll', revealAtEnd, { passive: true, capture: true });   // capture: boxes that scroll, too
-    on(state.cleanups, global, 'resize', revealAtEnd, { passive: true });
+    on(state.cleanups, global, 'scroll', rest, { passive: true, capture: true });   // capture: boxes that scroll, too
+    on(state.cleanups, global, 'resize', rest, { passive: true });
+    on(state.cleanups, global, 'beforeprint', finish);
+    on(state.cleanups, doc, 'focusin', function (e) {   // the keyboard must not stand on something invisible
+      state.pending.slice().forEach(function (el) { if (el.contains(e.target)) reveal(el); });
+    });
     on(state.cleanups, doc, 'animationstart', holdLoops);   // a loop that starts while the page is paused
+  }
+
+  // The part of the page a call is about: without an argument all of it. But null is a ref that is not filled yet, or not
+  // any more, and certainly not the whole page.
+  function scope(root, name) {
+    if (root === undefined) return doc;
+    if (root === null) console.warn('Kinetik.' + name + '(null) does nothing. Keep the element in a variable: const root = ref.current');
+    else if (!root.querySelectorAll) throw new TypeError('Kinetik.' + name + '() needs an element, for example ref.current');
+    return root;
   }
 
   // Sets up root and everything inside it. Safe to call again: elements that are already running are skipped, and those
   // that have left the page since are let go.
-  function init(root) {
-    root = root || doc;
-    if (!root.querySelectorAll) throw new TypeError('Kinetik.init() needs an element, for example ref.current');
+  function init(target) {
+    var root = scope(target, 'init');
+    if (!root) return api;
     start();
-    state.live.slice().forEach(function (el) { if (!el.isConnected && !root.contains(el)) release(el); });
-    var els = list(root.querySelectorAll('[data-kx]'));
-    if (root.matches && root.matches('[data-kx]')) els.unshift(root);
-    els.forEach(function (el) {
-      var kind = el.getAttribute('data-kx');
-      if (el.__kx) return;
-      if (!Object.prototype.hasOwnProperty.call(setups, kind)) { console.warn('Kinetik: there is no effect called "' + kind + '"', el); return; }
-      el.__kx = { undo: [], staged: [] };
-      state.live.push(el);
-      try { setups[kind](el); } catch (err) {   // one element that cannot be set up must not take the rest of the page with it
-        console.error('Kinetik: ' + kind + ' failed, the element stays as it was', el, err);
-        release(el);
+    ours(function () {
+      state.watcher.observe(root.getRootNode(), { childList: true, characterData: true, subtree: true });
+      state.live.slice().forEach(function (el) { if (!el.isConnected && !root.contains(el)) release(el); });
+      function each(selector, fn) {
+        (root.matches && root.matches(selector) ? [root] : []).concat(list(root.querySelectorAll(selector)))
+          .forEach(function (el) { if (!el.__kx && !el.closest('.kx-copy')) fn(el); });
       }
+      each('[data-kx]', function (el) {
+        var kind = el.getAttribute('data-kx');
+        if (!Object.prototype.hasOwnProperty.call(setups, kind)) { warn(el, 'there is no effect called "' + kind + '"'); return; }
+        plain(el);
+        el.__kx = { undo: [], staged: [] };
+        state.live.push(el);
+        try { if (setups[kind](el) === false) release(el); } catch (err) {   // one element that cannot be set up must not take the rest of the page with it
+          console.error('Kinetik: ' + kind + ' failed, the element stays as it was', el, err);
+          release(el);
+        }
+      });
+      each('[data-kx-pause]', bindPause);
     });
-    var buttons = list(root.querySelectorAll('[data-kx-pause]'));
-    if (root.matches && root.matches('[data-kx-pause]')) buttons.push(root);
-    buttons.forEach(bindPause);
     if (state.loop.length && !state.rafId) {
       state.lastT = 0;
       state.lastY = scrollTop();
       state.rafId = requestAnimationFrame(tick);
     }
-    requestAnimationFrame(revealAtEnd);   // a page too short to scroll is at its end from the start
     return api;
   }
 
+  // Starts the reveals that wait in root, a tab that opens for example.
+  function show(target) {
+    var root = scope(target, 'reveal');
+    if (!root) return;
+    var els = state.live.filter(function (el) { return el.__kx.play && root.contains(el); });
+    if (!els.length) console.warn('Kinetik.reveal() found nothing to reveal here. Has Kinetik.init() run?', root);
+    els.forEach(reveal);
+  }
+
   function release(el) {
-    var undo = el.__kx.undo;
-    while (undo.length) undo.pop()();
+    undoAll(el.__kx.undo);
     el.classList.remove('kx-wait', 'kx-in', 'kx-done', 'kx-tilting', 'kx-lit');
-    unset(el, ['mx', 'my', 'rx', 'ry', 'gx', 'gy', 'sx', 'sy', 'x', 'p']);
+    unset(el, ['rx', 'ry', 'gx', 'gy', 'sx', 'sy', 'x', 'p']);
     el.__kx = null;
     state.live = state.live.filter(function (e) { return e !== el; });
   }
 
   // Puts the markup back as it was before init(): inside root, or on the whole page. init() may be called again after it.
-  function destroy(root) {
-    var all = !root || root === doc;
-    state.live.slice().forEach(function (el) { if (el.__kx && (all || root.contains(el))) release(el); });
-    if (all) setPaused(false);
+  function destroy(target) {
+    var root = scope(target, 'destroy');
+    if (!root) return;
+    ours(function () {
+      state.live.slice().forEach(function (el) { if (el.__kx && (root === doc || root.contains(el))) release(el); });
+    });
+    if (root === doc) setPaused(false);
     if (state.live.length) return;
-    if (state.observer) state.observer.disconnect();
+    if (state.observer) { state.observer.disconnect(); state.sight.disconnect(); }
+    if (state.watcher) state.watcher.disconnect();
     cancelAnimationFrame(state.rafId);
-    while (state.cleanups.length) state.cleanups.pop()();
-    state.observer = null; state.rafId = 0; state.started = false;
+    undoAll(state.cleanups);
+    state.observer = state.watcher = null; state.rafId = 0; state.started = false;
     doc.documentElement.classList.remove('kx-js', 'kx-reduced');
     doc.documentElement.classList.toggle('kx-paused', state.paused);
     if (doc.documentElement.className === '') doc.documentElement.removeAttribute('class');
   }
 
   var api = {
-    init: init, destroy: destroy, reveal: reveal,
+    init: init, destroy: destroy, reveal: show,
     pause: function () { setPaused(true); }, play: function () { setPaused(false); },
     version: '1.2.0'
   };

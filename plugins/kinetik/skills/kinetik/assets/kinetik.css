@@ -7,6 +7,11 @@
   --kx-ease: cubic-bezier(.22, 1, .36, 1);
   --kx-dur: 900ms;
 }
+/* The light of tilt and spotlight and the button of a ticker are placed inside their element. In a layer, because an
+   element the page places itself, absolute or sticky, has to stay there; "base" is below the utilities of Tailwind. */
+@layer base {
+  [data-kx="tilt"], [data-kx="spotlight"], [data-kx="marquee"] { position: relative; }
+}
 
 /* the plain text for screen readers while the text on the screen moves; it is not copied along with a selection */
 .kx-sr { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; -webkit-user-select: none; user-select: none; }
@@ -14,7 +19,8 @@
 /* split ------------------------------------------------------------------ */
 /* The words exist only during the reveal. clip-path hides them below their own line and, unlike overflow, leaves the
    baseline alone, so every letter stands where it stands afterwards. */
-.kx-w, .kx-u { display: inline-block; margin: 0; line-height: inherit; }
+.kx-w, .kx-u { display: inline-block; margin: 0; line-height: inherit; text-indent: 0; }
+.kx-lines { white-space: nowrap !important; }   /* the script has put a <br> at the end of every line */
 .kx-u { transition: transform var(--kx-dur) var(--kx-ease), opacity var(--kx-dur) var(--kx-ease), filter var(--kx-dur) var(--kx-ease); transition-delay: calc(var(--kx-i, 0) * var(--kx-step, 60ms)); }
 .kx-split--rise .kx-w, .kx-split--chars .kx-w { clip-path: inset(-.35em -.35em -.16em); }
 .kx-split--rise:not(.kx-in) .kx-u, .kx-split--chars:not(.kx-in) .kx-u { transform: translateY(120%); }
@@ -40,39 +46,40 @@
   html.kx-js:not(.kx-reduced) [data-kx="draw"].kx-wait :is(path, line, polyline, polygon, circle, rect, ellipse) { stroke-opacity: 0; }
 }
 
-/* magnetic --------------------------------------------------------------- */
-/* magnetic and parallax use the property `translate`, so an element's own transform stays */
-[data-kx="magnetic"] { translate: var(--kx-mx, 0px) var(--kx-my, 0px); transition: translate .45s var(--kx-ease); will-change: translate; }
+/* magnetic, parallax ----------------------------------------------------- */
+/* the script adds their way to the place the page gives the element */
+[data-kx="magnetic"], [data-kx="parallax"] { will-change: translate; }
 
 /* tilt ------------------------------------------------------------------- */
-[data-kx="tilt"] { position: relative; transform: perspective(900px) rotateX(var(--kx-rx, 0deg)) rotateY(var(--kx-ry, 0deg)); transform-style: preserve-3d; transition: transform .6s var(--kx-ease); }
+[data-kx="tilt"] { transform: perspective(900px) rotateX(var(--kx-rx, 0deg)) rotateY(var(--kx-ry, 0deg)); transform-style: preserve-3d; transition: transform .6s var(--kx-ease); }
 [data-kx="tilt"].kx-tilting { transition-duration: .12s; }
 [data-kx="tilt"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .4s; background: radial-gradient(circle at var(--kx-gx, 50%) var(--kx-gy, 50%), rgba(255,255,255,.22), transparent 55%); }
 [data-kx="tilt"].kx-tilting::after { opacity: 1; }
 
 /* spotlight -------------------------------------------------------------- */
-[data-kx="spotlight"] { position: relative; isolation: isolate; }
+[data-kx="spotlight"] { isolation: isolate; }
 [data-kx="spotlight"]::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .5s; background: radial-gradient(var(--kx-spot-size, 360px) circle at var(--kx-sx, 50%) var(--kx-sy, 50%), var(--kx-spot, rgba(255,255,255,.14)), transparent 70%); }
 [data-kx="spotlight"].kx-lit::before { opacity: 1; }
 
 /* marquee ---------------------------------------------------------------- */
 /* data-kx-run is set by the script. Without it, and with reduced motion, nothing is cut off: text wraps, and a row that
    cannot wrap scrolls sideways. Where the browser knows `clip`, only the sides are cut, so the button of a thin strip is whole. */
-[data-kx="marquee"] { position: relative; min-width: 0; overflow: auto hidden; }   /* min-width: or a grid would grow with the row */
+[data-kx="marquee"] { min-width: 0; overflow: auto hidden; }   /* min-width: or a grid would grow with the row */
 @media screen {
   html:not(.kx-reduced) [data-kx="marquee"][data-kx-run] { display: flex; overflow: hidden; white-space: nowrap; }
   @supports (overflow: clip) { html:not(.kx-reduced) [data-kx="marquee"][data-kx-run] { overflow: clip visible; } }
   html:not(.kx-reduced) [data-kx="marquee"][data-kx-run] > :not(.kx-sr):not(.kx-pause) { flex: none; transform: translate3d(var(--kx-x, 0px), 0, 0); will-change: transform; }
+  /* the second picture of the mask is the button */
+  :where(html:not(.kx-reduced) [data-kx-run="fade"]) { mask: linear-gradient(to left, transparent 48px, #000 80px) repeat-y no-clip, radial-gradient(closest-side, #000 98%, transparent) calc(100% - 8px) 50% / 32px 32px no-repeat no-clip; }
 }
 html.kx-reduced .kx-copy { display: none; }
-.kx-pause { position: absolute; right: 8px; top: 50%; translate: 0 -50%; z-index: 1; width: 32px; height: 32px; border: 1px solid currentColor; border-radius: 50%; background: Canvas; color: CanvasText; font: 600 12px/1 system-ui, sans-serif; cursor: pointer; opacity: .55; transition: opacity .2s; }
-.kx-pause:hover, .kx-pause:focus-visible { opacity: 1; }
+.kx-pause { position: absolute; right: 8px; top: 50%; translate: 0 -50%; z-index: 1; width: 32px; height: 32px; padding: 0; border: 1px solid GrayText; border-radius: 50%; background: Canvas; color: CanvasText; font: 600 12px/1 system-ui, sans-serif; letter-spacing: 0; cursor: pointer; }
+.kx-pause:hover { border-color: currentColor; }
+.kx-pause:focus-visible { outline: 2px solid; outline-offset: -4px; }
 html.kx-reduced .kx-pause { display: none; }   /* nothing moves, nothing to pause */
 
 /* progress --------------------------------------------------------------- */
 [data-kx="progress"] { transform-origin: 0 50%; transform: scaleX(var(--kx-p, 0)); }
-
-[data-kx="parallax"] { will-change: translate; }
 
 /* ambient shapes (CSS only) --------------------------------------------- */
 .kx-blob { aspect-ratio: 1; border-radius: 39% 61% 72% 28% / 49% 45% 55% 51%; background: conic-gradient(#ff946d, #ba7bff, #e9c4ff, #ff946d); animation: kx-blob 13s ease-in-out infinite alternate; }
@@ -85,12 +92,10 @@ html.kx-reduced .kx-pause { display: none; }   /* nothing moves, nothing to paus
 
 @media (prefers-reduced-motion: reduce) {
   [data-kx], [data-kx] *, .kx-blob, .kx-orbit, .kx-eq > span { transition: none !important; animation: none !important; }
-  [data-kx="magnetic"] { translate: none !important; }
   [data-kx="tilt"] { transform: none !important; }
 }
 
 @media print {
   [data-kx], [data-kx] * { transition: none !important; animation: none !important; }
-  [data-kx="parallax"] { translate: none !important; }
   .kx-copy, .kx-pause { display: none; }
 }

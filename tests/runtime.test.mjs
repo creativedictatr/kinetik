@@ -272,7 +272,7 @@ test('content that was not scrolled into view yet is printed', async t => {
 /* ---------- parallax and progress ---------- */
 
 test('parallax moves by distance from the middle of the screen × speed and stands still when the page does', async t => {
-  const speeds = [0.2, 0.5, -0.15, -0.9, 1];
+  const speeds = [0.2, 0.5, -0.15, -0.9, 1, 1.5];   // above 1 it counts as 1
   const page = await open(t, `<div style="height:3000px;position:relative">${speeds.map((s, i) => `<i class="p" data-kx="parallax" data-kx-speed="${s}" style="position:absolute;top:900px;left:${i * 60}px;width:40px;height:40px"></i>`).join('')}</div>`);
   const shift = () => page.$$eval('.p', els => els.map(e => parseFloat(getComputedStyle(e).translate.split(' ')[1]) || 0));
   for (const y of [500, 620, 700]) {   // all of them stay on the screen here
@@ -729,6 +729,22 @@ test('a ticker moves by its speed in its direction and rests under the pointer, 
   assert.deepEqual(await run(), [-50, 30], 'it does not go on');
 });
 
+test('the pause button of a ticker has a name and a state, and works with the mouse while the pointer is on it', async t => {
+  const page = await open(t, TICKER, { css: '#m span{padding-right:40px}#m{letter-spacing:9px}' });   // meant for the items
+  const [middle, sign] = await page.$eval('.kx-pause', b => { const r = document.createRange(); r.selectNodeContents(b); return [b, r].map(e => { const q = e.getBoundingClientRect(); return q.x + q.width / 2; }); });
+  assert.ok(Math.abs(middle - sign) < 1, `the sign is ${sign - middle}px beside the middle of the button`);
+  const button = page.getByRole('button', { name: 'Pause motion' });
+  const x = () => page.$eval('#m', e => e.style.getPropertyValue('--kx-x'));
+  assert.equal(await button.getAttribute('aria-pressed'), 'false');
+  await button.click();
+  assert.equal(await button.getAttribute('aria-pressed'), 'true');
+  const rest = await x(); await frames(page, 6);
+  assert.equal(await x(), rest, 'it moves on after a click');
+  await button.click();
+  assert.equal(await button.getAttribute('aria-pressed'), 'false');
+  await page.waitForFunction(rest => document.getElementById('m').style.getPropertyValue('--kx-x') !== rest, rest);   // the pointer is still there
+});
+
 /* ---------- readers ---------- */
 
 test('a reader hears every text once, also while it moves', async t => {
@@ -745,6 +761,331 @@ test('a reader hears every text once, also while it moves', async t => {
   assert.deepEqual(heard, written);
   assert.equal(await page.$$eval('[aria-label]', els => els.length), 0, 'a name on a heading or paragraph is not read out');
   assert.notEqual(await page.$eval('#count kx-v', e => e.textContent), '12,400', 'the counter has to run for this test');
+});
+
+/* ---------- ordinary pages ---------- */
+
+test('the lines of the quick start work as they are printed in the README', async t => {
+  const readme = readFileSync(path.join(root, 'README.md'), 'utf8');
+  const lines = [...readme.matchAll(/```html\n([\s\S]*?)```/g)].map(m => m[1]).find(s => s.includes('data-kx="split"'));
+  const page = await open(t, lines, { css: SLOW });
+  await page.waitForSelector('h1 kx-u', { state: 'attached' });
+  await doneAll(page, '[data-kx="count"]');   // the link stands behind the number, which gets wider
+  const start = await box(page, '[data-kx="magnetic"]');
+  await page.mouse.move(start.x + 1, start.y + 1);
+  await page.waitForFunction(x => document.querySelector('[data-kx="magnetic"]').getBoundingClientRect().x < x - 2, start.x);   // the link goes to the pointer
+});
+
+test('magnetic, tilt and parallax work on an inline element, and only there set a display', async t => {
+  const body = '<p style="padding:300px 100px">A <a id="m" data-kx="magnetic" href="#x">link</a>, a <span id="t" data-kx="tilt">card</span>, a <i id="p" data-kx="parallax">layer</i> and a <b id="b" class="phone" data-kx="parallax">block</b></p><div style="height:2000px"></div>';
+  const page = await open(t, body, { css: '@media(max-width:600px){.phone{display:block}}' });
+  const display = () => page.$$eval('[data-kx]', els => els.map(e => getComputedStyle(e).display));
+  assert.deepEqual(await display(), Array(4).fill('inline-block'));
+  await page.setViewportSize({ width: 500, height: 800 });
+  await page.waitForFunction(() => getComputedStyle(document.getElementById('b')).display === 'block');
+  await page.$eval('#p', e => { e.style.display = 'none'; });
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.waitForFunction(() => getComputedStyle(document.getElementById('b')).display === 'inline-block');
+  assert.equal((await display())[2], 'none', 'the page has hidden this one itself');
+  await page.$eval('#p', e => { e.style.display = ''; });
+  await page.evaluate(() => Kinetik.destroy());
+  assert.deepEqual(await display(), Array(4).fill('inline'));
+  assert.equal(await page.$eval('p', e => e.outerHTML), body.slice(0, body.indexOf('</p>') + 4));
+});
+
+test('a headline that cannot be cut into boxes appears as one piece', async t => {
+  const clip = 'background:linear-gradient(90deg,red,blue);-webkit-background-clip:text;background-clip:text;color:transparent';
+  const page = await open(t, `<h1 id="gradient" data-kx="split" style="${clip}">Gradient text</h1><h1 id="part" data-kx="split" data-kx-mode="chars">With a <span style="${clip}">gradient word</span></h1>
+    <h1 id="link" data-kx="split">With a <a href="#x">link</a></h1><h1 id="tall" data-kx="split" style="writing-mode:vertical-rl;height:200px">Tall</h1><div style="${clip}"><h1 id="around" data-kx="split">Inside a gradient</h1></div>`, { css: SLOW });
+  await seenAll(page); await frames(page);
+  await holdAt(page, 1000);
+  assert.equal(await page.$$eval('kx-u', els => els.length), 0);
+  for (const id of ['gradient', 'part', 'link', 'tall']) {
+    const [opacity, y] = await page.$eval('#' + id, e => { const s = getComputedStyle(e); return [Number(s.opacity), parseFloat(s.translate.split(' ')[1])]; });
+    assert.ok(opacity > 0 && opacity < 1 && y > 0, `${id}: opacity ${opacity}, ${y}px below its place`);
+  }
+  assert.deepEqual(await page.$eval('#around', e => { const s = getComputedStyle(e); return [s.opacity, s.translate]; }), ['1', 'none'], 'the gradient belongs to the box around it');
+  await page.evaluate(() => Kinetik.destroy());
+  assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
+});
+
+test('what rests at the bottom of the screen is revealed, in a bar, a sheet and a message', async t => {
+  const line = '<ul data-kx="stagger" style="margin:0;padding:0;height:20px"><li>x</li></ul>';
+  const page = await open(t, `<div style="position:fixed;left:0;right:0;bottom:0">${line}</div><div id="sheet" style="position:fixed;left:0;bottom:-300px;height:200px;overflow:auto"><div style="height:180px"></div>${line}</div><div style="height:3000px"></div>`, { viewport: { width: 375, height: 812 } });
+  await doneAll(page, 'div:not(#sheet) > ul');
+  assert.equal(await page.$eval('#sheet ul', e => e.className), 'kx-wait', 'the sheet is still below the screen');
+  await page.$eval('#sheet', e => { e.style.bottom = '0'; });
+  await doneAll(page, '#sheet ul');
+  // a block that does not fit on the screen waits in the lowest strip and starts right above it
+  await page.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<ul id="tall" data-kx="stagger" style="position:absolute;top:1600px;height:2000px;margin:0"><li>x</li></ul>'); Kinetik.init(); });
+  await page.evaluate(() => scrollTo({ top: 1600 - 812 + 40, behavior: 'instant' }));
+  await page.waitForTimeout(400);
+  assert.equal(await page.$eval('#tall', e => e.className), 'kx-wait');
+  await page.evaluate(() => scrollTo({ top: 1600 - 812 + 90, behavior: 'instant' }));
+  await doneAll(page, '#tall');
+});
+
+test('what gets the keyboard focus is revealed', async t => {
+  const page = await open(t, '<a href="#a" id="a">a</a><div style="height:750px"></div><ul data-kx="stagger" style="height:400px"><li><a id="b" href="#b">b</a></li></ul>');
+  assert.equal(await page.$eval('ul', e => e.className), 'kx-wait');
+  await page.$eval('#b', e => e.focus({ preventScroll: true }));
+  await doneAll(page, 'ul');
+});
+
+test('a framework can change, add and remove its nodes while an effect runs', async t => {
+  const page = await open(t, '<main></main>', { css: SLOW });
+  const change = {
+    'puts an element before the text': ['Dashboard', (el, text) => { const em = document.createElement('em'); em.textContent = 'Pro '; el.insertBefore(em, text); }, '<em>Pro </em>Dashboard'],
+    'removes the text': ['Dashboard<b>s</b>', (el, text) => { el.removeChild(text); }, '<b>s</b>'],
+    'writes a new text': ['100 users', (el, text) => { text.nodeValue = '200 users'; }, '200 users'],
+    'writes an empty text': ['100 users', (el, text) => { text.nodeValue = ''; }, ''],
+    'replaces the text by an element': ['100 users', (el, text) => { const b = document.createElement('b'); b.textContent = '7'; el.replaceChild(b, text); }, '<b>7</b>'],
+    'replaces everything': ['100 users', el => { el.textContent = 'none'; }, 'none']
+  };
+  for (const kind of ['split', 'count', 'scramble']) for (const [name, [html, fn, result]] of Object.entries(change)) {
+    const got = await page.evaluate(([kind, html, fn]) => {
+      const main = document.querySelector('main');
+      main.innerHTML = `<h2 data-kx="${kind}" data-kx-duration="60000">${html}</h2>`;
+      const el = main.firstChild, text = el.firstChild;
+      Kinetik.init(main); Kinetik.reveal(el);
+      if (kind !== 'count' || /\d/.test(html)) if (!el.querySelector('kx-v')) return 'the effect does not run';
+      eval('(' + fn + ')')(el, text);
+      return new Promise(r => setTimeout(() => { Kinetik.destroy(main); r(el.innerHTML); }));
+    }, [kind, html, String(fn)]);
+    assert.equal(got, result, `${kind}: the page ${name}`);
+  }
+});
+
+test('the translate, the position and the transitions of the page stay', async t => {
+  const page = await open(t, `<div style="height:3000px;position:relative"><i id="p" data-kx="parallax" class="mid" style="top:900px"></i><a id="m" data-kx="magnetic" class="mid" style="top:300px;transition:color 2s">x</a>
+    <div id="t" data-kx="tilt" class="corner"></div><div id="s" data-kx="spotlight" class="corner"></div><div id="q" data-kx="marquee" class="corner"><div>one</div></div><div id="plain" data-kx="tilt">x</div></div>`,
+  { css: '.mid{position:absolute;left:50%;translate:-50% -50%;width:80px;height:80px}@layer utilities{.corner{position:absolute;top:0;right:10px;width:100px;height:100px}}' });
+  assert.deepEqual(await page.$$eval('[data-kx]', els => els.map(e => getComputedStyle(e).position)), ['absolute', 'absolute', 'absolute', 'absolute', 'absolute', 'relative']);
+  assert.match(await page.$eval('#m', e => getComputedStyle(e).transitionProperty), /^color$/);
+  const middle = async sel => { const b = await box(page, sel); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  assert.deepEqual(await middle('#m'), [500, 300]);
+  await page.mouse.move(490, 300); await page.mouse.move(520, 300);
+  await page.waitForFunction(() => document.getElementById('m').getAnimations().every(a => a.playState === 'finished'));
+  assert.ok(Math.abs((await middle('#m'))[0] - 507) < 0.6, `the button is at ${await middle('#m')}`);
+  await page.evaluate(() => scrollTo({ top: 600, behavior: 'instant' })); await frames(page, 3);
+  const [x, y] = await middle('#p');
+  assert.ok(Math.abs(x - 500) < 0.6 && Math.abs(y - (300 + 100 * 0.2)) < 0.6, `the layer is at ${x}, ${y} instead of 500, 320`);
+});
+
+test('printing while effects run gives the finished page', async t => {
+  const body = '<h1 id="h" data-kx="split">Annual report</h1><b id="c" data-kx="count" data-kx-duration="60000">$12,400</b><p id="s" data-kx="scramble" data-kx-duration="60000">Audited figures</p><i id="p" data-kx="parallax" style="display:block;height:50px"></i><div style="height:2000px"></div>';
+  const page = await open(t, body, { css: SLOW });
+  await page.waitForSelector('#s kx-v', { state: 'attached' }); await frames(page, 3);
+  const moved = () => page.$eval('#p', e => getComputedStyle(e).translate);
+  assert.notEqual(await moved(), 'none');
+  assert.deepEqual(await page.evaluate(() => { dispatchEvent(new Event('beforeprint')); return ['h', 'c', 's'].map(id => document.getElementById(id).innerHTML).concat(getComputedStyle(document.getElementById('p')).translate); }), ['Annual report', '$12,400', 'Audited figures', 'none']);
+  await page.waitForFunction(() => getComputedStyle(document.getElementById('p')).translate !== 'none');
+});
+
+test('the copy a carousel makes of a slide shows its content', async t => {
+  const page = await open(t, `<div id="row" style="width:90px"><section><h2 data-kx="split">Slide <em>one</em></h2><b data-kx="count" data-kx-duration="60000">1,200</b><ul data-kx="stagger"><li>x</li></ul></section></div><div style="height:3000px"></div><section id="far"><h2 data-kx="split">Far away</h2></section>`, { css: SLOW });
+  await page.waitForSelector('#row kx-v', { state: 'attached' });
+  await page.evaluate(() => { for (const s of document.querySelectorAll('section')) document.getElementById('row').append(s.cloneNode(true)); });
+  await page.waitForFunction(() => !document.querySelector('#row section:nth-child(n+2) :is(kx-v,.kx-wait,.kx-in)'));
+  assert.equal(await page.$eval('#row section:nth-child(2) h2', e => e.outerHTML), '<h2 data-kx="split">Slide <em>one</em></h2>');
+  const copies = () => page.$$eval('#row section:nth-child(n+2)', els => els.map(e => e.textContent + ' ' + [...e.querySelectorAll('*')].every(n => getComputedStyle(n).opacity === '1')));
+  assert.deepEqual(await copies(), ['Slide one1,200x true', 'Far away true']);
+});
+
+const said = page => { const out = []; page.on('console', m => out.push(m.text())); return out; };
+
+test('init, destroy and reveal take an element or nothing; null does nothing and says so', async t => {
+  const page = await open(t, `${TICKER}<div style="height:3000px"></div><section><h2 data-kx="split">Later</h2><ul data-kx="stagger"><li>x</li></ul></section>`), log = said(page);
+  for (const name of ['init', 'destroy', 'reveal']) {
+    await page.evaluate(name => { Kinetik[name](null); }, name);
+    assert.match(log.pop() || '', new RegExp(`Kinetik\\.${name}\\(null\\) does nothing`));
+    for (const wrong of ['"#m"', '{ current: document.body }', 'document.querySelectorAll("h2")', '7']) {
+      assert.equal(await page.evaluate(([name, w]) => { try { Kinetik[name](eval('(' + w + ')')); return ''; } catch (e) { return e.name + ': ' + e.message; } }, [name, wrong]), `TypeError: Kinetik.${name}() needs an element, for example ref.current`);
+    }
+  }
+  assert.ok(await page.$('.kx-copy'), 'destroy(null) has stopped the page');
+  await page.evaluate(() => Kinetik.reveal(document.querySelector('div')));
+  assert.match(log.pop() || '', /nothing to reveal/);
+  await page.evaluate(() => Kinetik.reveal(document.querySelector('section')));   // the element around them
+  assert.deepEqual(await page.$$eval('section > *', els => els.map(e => e.classList.contains('kx-in'))), [true, true]);
+  assert.deepEqual(log, []);
+});
+
+test('a mistake in the markup is reported once, with the element, and the content stays', async t => {
+  const body = `<p data-kx="splitt">a</p><div data-kx="marquee"><b>one</b><b>two</b></div><div data-kx="marquee">text only</div><p data-kx="count">many</p><p data-kx="split"></p><p data-kx="split" data-kx-mode="up">b</p><div data-kx="draw"><img alt=""></div><i data-kx="parallax" data-kx-speed="3">c</i>`;
+  const page = await open(t, '<main></main>', { css: ':root{--kx-dur:1ms}' }), log = said(page);
+  await page.evaluate(body => { document.querySelector('main').innerHTML = body; Kinetik.init(); Kinetik.reveal(); Kinetik.destroy(); Kinetik.init(); Kinetik.reveal(); }, body);
+  const about = [/no effect called "splitt"/, /ticker needs one child/, /ticker needs one child/, /count needs a number/, /split needs HTML text/, /split has the modes/, /draw needs an <svg>/, /speed 3 is too high/];
+  assert.equal(log.length, about.length, log.join('\n'));
+  for (const text of about) assert.ok(log.some(s => text.test(s)), `nothing says ${text}`);
+  await page.evaluate(() => Kinetik.destroy());
+  assert.equal(await page.$eval('main', e => e.innerHTML), body);
+});
+
+test('an effect that fails shows the content and reports the error', async t => {
+  const page = await open(t, '<main></main>'), log = said(page);
+  await page.evaluate(() => {
+    document.querySelector('main').innerHTML = '<h1 data-kx="split">Title</h1><b data-kx="count">12</b>';
+    document.createRange = () => { throw new Error('broken'); };
+    Kinetik.init(); Kinetik.reveal();
+  });
+  assert.equal(await page.$eval('h1', e => getComputedStyle(e).opacity + e.innerHTML), '1Title');
+  assert.ok(log.some(s => /the effect failed/.test(s)), log.join());
+  await doneAll(page, 'b');
+});
+
+/* ---------- split on ordinary headings ---------- */
+
+const HEADINGS = {
+  hyphens: ['', 'AI-powered analytics for fast-moving, state-of-the-art teams'],
+  dashes: ['', 'Slides—copied by a carousel—stay readable, and/or not/at/all here'],
+  'soft hyphens': ['', 'Donau&shy;dampf&shy;schiff&shy;fahrts&shy;gesell&shy;schaft und mehr Kapi&shy;täns&shy;mütze'],
+  'a balanced heading': ['text-wrap:balance', 'Motion that <em>earns the scroll</em> of every fast-moving <em>visitor today</em>'],
+  'a long address': ['overflow-wrap:anywhere', 'https://example.org/averylongaddress/that/never/ends?and=on and'],
+  Japanese: ['', '動画効果はとても美しい文章を動かします本当に'],
+  'a word in two parts': ['', 'fast-<em>moving</em>-teams built/<b>for</b>/people'],
+  centred: ['text-align:center', 'Real-time insights, built-in security <strong>end-to-end</strong>'],
+  justified: ['text-align:justify', 'A justified headline that is long-winded enough to fill more than one whole line of the box'],
+  indented: ['text-indent:80px', 'Indented first line of a longer headline that wraps'],
+  capitalised: ['text-transform:capitalize', 'the quick-brown fox jumps over'],
+  Hebrew: ['direction:rtl', 'אתר עם Claude Code fast-moving Studio היום']
+};
+
+test('no line breaks elsewhere while a heading moves', async t => {
+  const cells = Object.entries(HEADINGS).flatMap(([name, [css, html]]) => ['rise', 'chars'].flatMap(mode => [290, 335, 353, 388].map(width => [`${name}, ${mode}, ${width}px`, `<h2 data-kx="split" data-kx-mode="${mode}" style="width:${width}px;${css}">${html}</h2>`])));
+  const page = await open(t, cells.map(c => c[1]).join(''), { css: SLOW + 'h2{font:700 36px/1.1 sans-serif;margin:0 0 8px}.kx-u{transition:none!important}' });
+  const read = () => page.$$eval('h2', els => els.map(h => {
+    const w = document.createTreeWalker(h, NodeFilter.SHOW_TEXT), lines = []; let top = null;
+    while (w.nextNode()) {
+      const n = w.currentNode; if (n.parentElement.closest('kx-sr')) continue;
+      for (const c of n.nodeValue.matchAll(/[^\s\u00ad\u2010]/g)) {
+        const r = document.createRange(); r.setStart(n, c.index); r.setEnd(n, c.index + 1);
+        const b = [...r.getClientRects()].filter(b => b.width).pop();
+        if (top === null || Math.abs(b.top - top) > 15) { lines.push(''); top = b.top; }
+        lines[lines.length - 1] += c[0];
+      }
+    }
+    return lines.join(' / ') + ' ' + Math.round(h.getBoundingClientRect().height);
+  }));
+  await page.evaluate(() => Kinetik.reveal());
+  const during = await read();
+  assert.equal(await page.$$eval('h2', els => els.filter(e => e.querySelector('kx-u')).length), cells.length);
+  await page.evaluate(() => Kinetik.destroy());
+  (await read()).forEach((after, i) => assert.equal(during[i], after, cells[i][0]));
+});
+
+test('a grid, an indent, capitals and the colours of a drawing look the same while the text moves', async t => {
+  const page = await open(t, `<h1 id="grid" data-kx="split" style="display:grid;gap:10px"><span>One</span> <span>Two</span></h1><h2 id="indent" data-kx="split" style="text-indent:50px">First line</h2><h2 id="cap" data-kx="split" data-kx-mode="chars" style="text-transform:capitalize">some words</h2>
+    <h2 id="logo" data-kx="split">Logo <svg width="40" height="20"><style>.dot { fill: rgb(1, 2, 3); }</style><text class="dot" y="15">AB</text></svg></h2>`, { css: SLOW + '.kx-u{transition:none!important}' });
+  const look = () => page.evaluate(() => {
+    const at = sel => { const w = document.createTreeWalker(document.querySelector(sel), NodeFilter.SHOW_TEXT); while (w.nextNode()) { const n = w.currentNode, i = n.nodeValue.search(/\S/); if (i < 0 || n.parentElement.closest('kx-sr')) continue; const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1); return Math.round(r.getBoundingClientRect().left); } };
+    return { height: document.getElementById('grid').offsetHeight, indent: at('#indent'), words: Math.round(document.getElementById('cap').getBoundingClientRect().height), caps: document.getElementById('cap').innerText.replace(/\s+/g, ' ').slice(-10), fill: getComputedStyle(document.querySelector('.dot')).fill, drawing: document.querySelector('#logo svg').innerHTML };
+  });
+  await page.evaluate(() => Kinetik.reveal());
+  assert.ok(await page.$('#grid kx-u'));
+  const during = await look();
+  await page.evaluate(() => Kinetik.destroy());
+  assert.deepEqual(during, await look());
+});
+
+/* ---------- count ---------- */
+
+test('count: the digits after a decimal mark are there on the whole way, and a grouped number has no zero in front', async t => {
+  const cases = [['en', '3,14', 2], ['en', '0.75', 2], ['en', '1.234,50 €', 2], ['en', '$12,400', 0], ['en', '1,234,567.89', 2], ['en', '1.500', 3], ['en', '0.500', 3],
+    ['de', '1.500 Kunden', 0], ['tr', '12.400 TL', 0], ['pt-BR', '2.500', 0], ['nl', '9.999', 0], ['de', '1.5', 1], ['de', '0.500', 3], ['de', '1.500.000', 0], ['de-CH', '1.500', 3], ['not a language', '1.500', 3]];
+  const page = await open(t, cases.map(([lang, n]) => `<p lang="${lang}"><b data-kx="count" data-kx-duration="600">${n}</b></p>`).join(''), { clock: true });
+  await seenAll(page);
+  const seen = await page.evaluate(() => Array.from({ length: 30 }, () => { step(16); return [...document.querySelectorAll('b kx-v')].map(e => e.textContent); }));
+  cases.forEach(([lang, text, decimals], i) => {
+    for (const shown of seen.map(s => s[i])) {
+      const number = shown.match(/\d[\d.,]*/)[0];
+      if (decimals) assert.match(number, new RegExp(`\\d[.,]\\d{${decimals}}$`), `"${text}" (${lang}) shows "${shown}"`);
+      else assert.doesNotMatch(number, /^0./, `"${text}" (${lang}) shows "${shown}"`);
+    }
+  });
+});
+
+/* ---------- parallax, scaled boxes ---------- */
+
+test('no speed of parallax makes the page longer', async t => {
+  for (const speed of [1.5, 1, 0.9, -0.9, -2]) for (const last of [true, false]) {
+    const layer = `<div data-kx="parallax" data-kx-speed="${speed}" style="height:100px"></div>`, rest = '<div style="height:3000px"></div>';
+    const page = await open(t, last ? rest + layer : layer + rest);
+    for (let i = 0; i < 5; i++) { await page.evaluate(() => scrollTo({ top: 1e7, behavior: 'instant' })); await frames(page, 2); }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), 3100, `speed ${speed}, ${last ? 'last' : 'first'} on the page`);
+  }
+});
+
+test('pointer effects and parallax hit the right place inside a scaled or turned box', async t => {
+  for (const css of ['scale:.5', 'transform:scale(.5)', 'rotate:90deg', 'transform:rotate(90deg) scale(2)']) {
+    const page = await open(t, `<div style="position:absolute;left:300px;top:200px;width:400px;height:300px;${css}"><a id="m" data-kx="magnetic" data-kx-strength="0.5" style="position:absolute;left:150px;top:100px;width:100px;height:100px">go</a></div>
+      <div style="position:absolute;left:300px;top:200px;width:400px;height:300px;${css};pointer-events:none"><div id="s" data-kx="spotlight" style="position:absolute;inset:0"></div></div>`);
+    const middle = async sel => { const b = await box(page, sel); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    const [x, y] = await middle('#m');
+    await page.mouse.move(x + 2, y); await page.mouse.move(x + 20, y);
+    await page.waitForFunction(() => document.getElementById('m').getAnimations().every(a => a.playState === 'finished'));
+    const now = await middle('#m');
+    assert.ok(Math.abs(now[0] - x - 10) < 1 && Math.abs(now[1] - y) < 1, `${css}: the button moves by ${now[0] - x}, ${now[1] - y} instead of 10, 0`);
+    const light = await page.$eval('#s', e => {   // the light, sent to the screen again
+      const r = e.getBoundingClientRect();
+      e.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + r.width / 4, clientY: r.top + r.height / 2 }));
+      const dot = document.createElement('i'); dot.style.cssText = `position:absolute;width:0;height:0;left:${e.style.getPropertyValue('--kx-sx')};top:${e.style.getPropertyValue('--kx-sy')}`;
+      e.append(dot); const d = dot.getBoundingClientRect(); return [(d.x - r.left) / r.width, (d.y - r.top) / r.height];
+    });
+    assert.ok(Math.abs(light[0] - 0.25) < 0.02 && Math.abs(light[1] - 0.5) < 0.02, `${css}: the light is at ${light} of the box`);
+  }
+  const page = await open(t, '<div style="position:absolute;top:0;left:0;width:200px;height:4000px;transform:scale(.5);transform-origin:0 0"><i id="p" data-kx="parallax" data-kx-speed="0.5" style="position:absolute;top:1400px;width:40px;height:40px"></i></div>');
+  await frames(page, 6);
+  const b = await box(page, '#p');
+  assert.ok(Math.abs(b.y + 10 - (710 - 310 * 0.5)) < 0.6, `the layer is at ${b.y + 10} instead of 555`);
+});
+
+/* ---------- tickers with live content ---------- */
+
+test('a click on any copy of a button or link in a ticker reaches the original', async t => {
+  const page = await open(t, '<div id="m" data-kx="marquee" data-kx-speed="0"><div><button id="buy" style="width:90px"><b>Buy</b></button><a id="go" href="#there" style="display:inline-block;width:90px">Go</a></div></div>');
+  await page.waitForFunction(() => document.querySelectorAll('.kx-copy').length > 3);
+  await page.evaluate(() => {
+    window.hits = []; window.all = 0;
+    document.getElementById('buy').addEventListener('click', e => hits.push(e.currentTarget.id + ' ' + e.target.nodeName));
+    document.addEventListener('click', () => { all++; });
+  });
+  await page.locator('.kx-copy button b').nth(1).click();
+  assert.deepEqual(await page.evaluate(() => [hits, all]), [['buy B'], 1]);
+  await page.locator('.kx-copy a').nth(1).click();
+  await page.waitForFunction(() => location.hash === '#there');
+  assert.equal(await page.evaluate(() => all), 2);
+});
+
+test('the copies and the reader text of a ticker follow the page', async t => {
+  const page = await open(t, '<div id="m" data-kx="marquee"><div><span>BTC <b id="btc">100</b></span><span>ETH 7</span></div></div>');
+  await page.waitForFunction(() => document.querySelectorAll('.kx-copy').length > 2);
+  const rows = () => page.evaluate(() => new Promise(r => setTimeout(() => { const m = document.getElementById('m'); r([[...new Set([...m.children].filter(c => !c.matches('.kx-sr,.kx-pause')).map(c => c.textContent))].join(' | '), m.querySelector('.kx-sr').textContent]); })));
+  await page.evaluate(() => { document.getElementById('btc').firstChild.nodeValue = '250'; });
+  assert.deepEqual(await rows(), ['BTC 250ETH 7', 'BTC 250, ETH 7']);
+  await page.evaluate(() => { document.querySelector('#m > :not(.kx-sr)').insertAdjacentHTML('beforeend', '<span>SOL 3</span>'); });
+  assert.deepEqual(await rows(), ['BTC 250ETH 7SOL 3', 'BTC 250, ETH 7, SOL 3']);
+  await page.evaluate(() => { const row = document.createElement('div'); row.innerHTML = '<span>new</span><span>row</span>'; document.querySelector('#m > :not(.kx-sr)').replaceWith(row); });
+  assert.deepEqual(await rows(), ['newrow', 'new, row']);
+  await page.evaluate(() => Kinetik.destroy());
+  assert.equal(await page.$eval('#m', e => e.innerHTML), '<div><span>new</span><span>row</span></div>');
+});
+
+test('the row of a ticker fades out before the pause button, and a strip with a colour keeps it to its end', async t => {
+  const strip = (id, css) => `<div id="${id}" data-kx="marquee" style="${css}"><div><span>one </span><span>two </span></div></div>`;
+  const page = await open(t, strip('open', 'padding:20px 0') + strip('coloured', 'padding:20px 0;background:#111;color:#eee') + strip('lined', 'padding:20px 0;border-block:1px solid') + strip('thin', 'font:14px/20px sans-serif;margin:20px 0') + strip('own', 'padding:20px 0" data-kx-controls="off'));
+  await frames(page, 4);
+  const mask = await page.$$eval('[data-kx]', els => Object.fromEntries(els.map(e => { const s = getComputedStyle(e); return [e.id, (s.maskImage || s.webkitMaskImage) !== 'none']; })));
+  assert.deepEqual(mask, { open: true, coloured: false, lined: false, thin: false, own: false });
+  assert.ok((await page.$$eval('.kx-pause', els => els.map(e => getComputedStyle(e).opacity + getComputedStyle(e).backgroundColor))).every(s => /^1rgb\(/.test(s)), 'the text shows through the button');
+});
+
+/* ---------- names ---------- */
+
+test('an element with the id Kinetik does not stop the script', async t => {
+  const page = await open(t, '<section id="Kinetik"><h2 data-kx="split">Title</h2></section><img name="Kinetik" alt="">');
+  await seenAll(page);
+  assert.equal(await page.evaluate(() => typeof Kinetik.init), 'function');
 });
 
 /* ---------- release ---------- */
