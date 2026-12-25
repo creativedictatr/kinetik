@@ -3,7 +3,6 @@
 const browser = ['window', 'document', 'location', 'innerWidth', 'innerHeight', 'scrollX', 'scrollY', 'scrollTo', 'getComputedStyle', 'matchMedia', 'requestAnimationFrame',
   'cancelAnimationFrame', 'NodeFilter', 'Node', 'DOMMatrix', 'MutationObserver', 'IntersectionObserver', 'ResizeObserver', 'MouseEvent', 'PointerEvent', 'Event', 'Image',
   'OffscreenCanvas', 'createImageBitmap', 'getSelection', 'CSS'];
-const both = ['console', 'performance', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'URL', 'fetch'];
 const names = (...lists) => Object.fromEntries(lists.flat().map(name => [name, 'readonly']));
 const errors = list => Object.fromEntries(list.map(rule => [rule, 'error']));
 
@@ -32,9 +31,13 @@ export default [
     rules: { ...mistakes, ...promises },
   },
   {
-    // the tests hand functions to the page, so they know the names of both worlds
     files: ['**/*.mjs'],
-    languageOptions: { ecmaVersion: 2025, sourceType: 'module', globals: names(browser, both, ['process', 'Buffer', 'Kinetik', 'step']) },
+    languageOptions: { ecmaVersion: 2025, sourceType: 'module', globals: names(['console', 'process', 'Buffer', 'URL', 'performance', 'setTimeout', 'clearTimeout']) },
     rules: mistakes,
+  },
+  {
+    // the tests hand functions to the page and use names that live there; a wrong name fails the test it is in
+    files: ['tests/**/*.mjs'],
+    rules: { 'no-undef': 'off' },
   },
 ];

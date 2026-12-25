@@ -2,7 +2,7 @@
 
 | Task | Entry | Implementation | Verification |
 | --- | --- | --- | --- |
-| Change or add an effect | [references/effects.md](./plugins/kinetik/skills/kinetik/references/effects.md) | [assets/kinetik.js](./plugins/kinetik/skills/kinetik/assets/kinetik.js), [assets/kinetik.css](./plugins/kinetik/skills/kinetik/assets/kinetik.css) | [tests/runtime.test.mjs](./tests/runtime.test.mjs) |
+| Change or add an effect | [references/effects.md](./plugins/kinetik/skills/kinetik/references/effects.md) | [assets/kinetik.js](./plugins/kinetik/skills/kinetik/assets/kinetik.js), [assets/kinetik.css](./plugins/kinetik/skills/kinetik/assets/kinetik.css) | [tests/runtime.test.mjs](./tests/runtime.test.mjs), [tests/examples.test.mjs](./tests/examples.test.mjs) |
 | Change a background | [references/effects.md](./plugins/kinetik/skills/kinetik/references/effects.md#backgrounds) | [assets/backgrounds.css](./plugins/kinetik/skills/kinetik/assets/backgrounds.css) | [tests/shapes.test.mjs](./tests/shapes.test.mjs), [tests/contrast.test.mjs](./tests/contrast.test.mjs) |
 | Change a scene | [SKILL.md](./plugins/kinetik/skills/kinetik/SKILL.md#scenes) | [scenes/](./plugins/kinetik/skills/kinetik/scenes) | [tests/contrast.test.mjs](./tests/contrast.test.mjs), [tests/smoke.mjs](./tests/smoke.mjs) |
 | Change the gallery | [index.html](./index.html) | [media/](./media) | [tests/smoke.mjs](./tests/smoke.mjs) |

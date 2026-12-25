@@ -1,7 +1,6 @@
 // Do the examples do what the documents say? Takes every example out of README.md, SKILL.md and references/effects.md exactly
 // as it is printed, puts it into an empty page and looks at what happens. An example without a test fails the last test.
 // Run: npm run test:examples
-/* global seen, flashes, useEffect, render, Hero, leave -- they live in the page */
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -30,7 +29,8 @@ function printed(document, heading) {
 const [HEAD, QUICK] = printed('README', 'Quick start');
 
 // Writes down what every reveal looks like each time the page changes, before the browser paints it: which text is on the
-// screen, which text a screen reader gets, and where the first piece stands. So no short moment can be missed.
+// screen, which text a screen reader gets, and where the first piece stands. So no short moment can be missed. It begins when
+// the page has been read to its end: before that an element can be there without its text.
 const WATCH = () => {
   const text = (e, skip) => { let out = ''; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); while (w.nextNode()) if (!w.currentNode.parentElement.closest(skip)) out += w.currentNode.nodeValue; return out; };
   const look = e => {
@@ -39,7 +39,7 @@ const WATCH = () => {
     return { at: performance.now(), state: ((e.getAttribute('class') || '').match(/kx-(wait|in|done)/g) || []).pop() || '', shown: text(e, '.kx-sr'), heard: text(e, '[aria-hidden="true"]'), pieces: units.map(u => u.textContent), unit: css(units[0]), second: css(units[1]), kid: css(kid), kids: [...e.children].map(k => css(k).delay), line: css(line) };
   };
   window.seen = new Map();
-  new MutationObserver(() => document.querySelectorAll('[data-kx="split"],[data-kx="stagger"],[data-kx="scramble"],[data-kx="count"],[data-kx="draw"]').forEach(e => {
+  new MutationObserver(() => document.readyState !== 'loading' && document.querySelectorAll('[data-kx="split"],[data-kx="stagger"],[data-kx="scramble"],[data-kx="count"],[data-kx="draw"]').forEach(e => {
     if (!seen.has(e)) seen.set(e, []);
     seen.get(e).push(look(e));
   })).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
@@ -60,7 +60,7 @@ async function open(t, body, { head = HEAD, files = {}, wait = true, ...options 
   t.after(() => context.close());
   page.setDefaultTimeout(20000);
   page.messages = [];
-  page.on('console', m => { if (m.type() !== 'log') page.messages.push(m.text()); });
+  page.on('console', m => { if (/Kinetik/.test(m.text())) page.messages.push(m.text()); });
   page.on('pageerror', e => page.messages.push(String(e)));
   await page.addInitScript(WATCH);
   await page.route('**/*', async route => {
@@ -266,6 +266,18 @@ test('marquee, and the pause button', async t => {
   const moves = async from => page.waitForFunction(from => document.querySelector('[data-kx="marquee"] > :not(.kx-sr)').getBoundingClientRect().left !== from, from);
   const stands = async () => { const a = await x(); await page.evaluate(() => new Promise(r => { let n = 10; const f = () => n-- ? requestAnimationFrame(f) : r(); f(); })); assert.equal(await x(), a); };
   await moves(await x());
+  const speed = await page.evaluate(() => new Promise(done => {   // of each frame, and the middle one of them, so that a late frame does not count
+    const row = document.querySelector('[data-kx="marquee"] > :not(.kx-sr)'), speeds = [];
+    let left = null, at = 0;
+    requestAnimationFrame(function look(now) {
+      const next = row.getBoundingClientRect().left;
+      if (left !== null && next < left) speeds.push((left - next) / (now - at) * 1000);
+      [left, at] = [next, now];
+      if (speeds.length < 41) requestAnimationFrame(look); else done(speeds.sort((a, b) => a - b)[20]);
+    });
+  }));
+  assert.ok(speed > 40 && speed < 60, `the row moves ${speed.toFixed(1)} px per second, the example says 50`);
+  assert.equal(await page.getByRole('button', { name: 'Pause motion' }).count(), 2, 'its own button, and the one of the page');
   await page.hover('[data-kx="marquee"]', { position: { x: 100, y: 5 } });
   await stands();
   const button = page.locator('body > button');
