@@ -270,8 +270,8 @@
       clearTimeout(timer);
       if (all.size) timer = setTimeout(function () {
         tell(Array.from(all).filter(function (el) {
-          var r = el.getBoundingClientRect();
-          return near.has(el) && r.top > -1 && r.bottom < global.innerHeight + 1;
+          var r = el.getBoundingClientRect(), all = el.parentNode.getBoundingClientRect();   // or its bar
+          return near.has(el) && (r.top > -1 && r.bottom < global.innerHeight + 1 || all.bottom < global.innerHeight + 1);
         }));
       }, 150);
     }
@@ -328,6 +328,7 @@
         var ruler = doc.createElement('kx-w');
         ruler.style.position = 'absolute';
         ruler.style.whiteSpace = 'pre';
+        ruler.style.textIndent = 0;
         ruler.textContent = u.upto.replace(/[ \t\r\n\f]+/g, ' ');
         return u.eye.appendChild(ruler);
       });
@@ -474,6 +475,9 @@
       rec.kids = new Set(el.children);
       function free(kid) {
         kid.classList.remove('kx-late', 'kx-low', 'kx-rise');
+        if (kid.getAnimations) kid.getAnimations().forEach(function (a) {   // Firefox lets it rise on, even on paper
+          if (/^(opacity|transform)$/.test(a.transitionProperty)) a.cancel();
+        });
         unset(kid, ['i']);
       }
       function rise(kids) { if (kids.length) ours(function () {

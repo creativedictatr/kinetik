@@ -25,6 +25,7 @@ before(async () => { browser = await browserType.launch(); });
 after(async () => { await browser.close(); });
 
 // Replaces the frame clock before any page script runs, so a test decides when a frame happens and how long it took.
+// Timers stay real, and one ends an effect after its duration: give it some seconds, or a slow machine is too late to look.
 const MANUAL_CLOCK = `(() => {
   let now = 1000, id = 0, queue = new Map();
   performance.now = () => now;
@@ -59,12 +60,12 @@ const NUMBERS = ['$12,400', '+148.6%', '%12,5', '3,14', '1.234.567 TL', '1,234,5
   '1 234 567', '1 234,5', "1'234'567", '-40%', '−40%', '24/7', '10-20', 'v1.2.3', '24.12.2026', '99.99', '007', '#1', '5'];
 
 test('count: every number format ends exactly as it was written and only grows on the way', async t => {
-  const page = await open(t, NUMBERS.map(n => `<p><b data-kx="count" data-kx-duration="600">${n}</b></p>`).join(''), { clock: true, viewport: { width: 1000, height: 2400 } });
+  const page = await open(t, NUMBERS.map(n => `<p><b data-kx="count" data-kx-duration="6000">${n}</b></p>`).join(''), { clock: true, viewport: { width: 1000, height: 2400 } });
   await seenAll(page);
   const seen = await page.evaluate(() => {
     const els = [...document.querySelectorAll('b')], log = els.map(() => []);
     const look = () => els.forEach((b, k) => { const c = b.cloneNode(true); c.querySelectorAll('kx-sr').forEach(e => e.remove()); log[k].push(c.textContent); });
-    for (let i = 0; i < 45; i++) { look(); step(16); }
+    for (let i = 0; i < 45; i++) { look(); step(160); }
     look();
     return log;
   });
@@ -89,9 +90,9 @@ test('count and scramble keep the markup inside them', async t => {
 
 test('scramble never shows half a character', async t => {
   const text = 'Ça va 👩‍🚀 🇹🇷 é ok';
-  const page = await open(t, `<p data-kx="scramble" data-kx-duration="400">${text}</p>`, { clock: true });
+  const page = await open(t, `<p data-kx="scramble" data-kx-duration="4000">${text}</p>`, { clock: true });
   await seenAll(page);
-  const log = await page.evaluate(() => { const v = document.querySelector('kx-v'), out = []; for (let i = 0; i < 40; i++) { step(16); out.push(v.textContent); } return out; });
+  const log = await page.evaluate(() => { const v = document.querySelector('kx-v'), out = []; for (let i = 0; i < 40; i++) { step(160); out.push(v.textContent); } return out; });
   assert.equal(log.at(-1), text);
   const whole = new Set(['👩‍🚀', '🇹🇷', 'é', 'Ç']);
   for (const s of log) for (const { segment: g } of new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(s)) {
@@ -304,6 +305,11 @@ test('reveal(), print, focus and destroy() leave no card of a long list hidden',
   await page.evaluate(() => Kinetik.destroy());
   await page.waitForFunction(() => [...document.querySelectorAll('li')].every(e => getComputedStyle(e).opacity === '1'));
   assert.equal(await page.evaluate(() => document.querySelectorAll('[class], [style*="kx"]').length), 0);
+});
+
+test('a card that hangs out of the bar at the bottom is shown too', async t => {
+  const page = await open(t, '<div style="position:fixed;left:0;right:0;bottom:0"><ul data-kx="stagger" style="margin:0;padding:0;height:20px"><li style="height:30px">x</li></ul></div><div style="height:3000px"></div>', PHONE);
+  await doneAll(page, 'ul');
 });
 
 test('draw gives a dashed line its own dashes back', async t => {
@@ -691,9 +697,9 @@ test('stagger fades the children in and raises them, one after the other', async
 
 test('scramble settles the text from its start, and does so again under the pointer', async t => {
   const text = 'decode this line of text';
-  const page = await open(t, `<p id="s" data-kx="scramble" data-kx-hover style="margin-top:100px">${text}</p>`, { clock: true });
+  const page = await open(t, `<p id="s" data-kx="scramble" data-kx-hover data-kx-duration="4000" style="margin-top:100px">${text}</p>`, { clock: true });
   await seenAll(page);
-  const half = async () => { await page.evaluate(() => step(450)); return page.$eval('kx-v', e => e.textContent); };
+  const half = async () => { await page.evaluate(() => step(2000)); return page.$eval('kx-v', e => e.textContent); };
   const first = await half();
   assert.equal(first.length, text.length);
   assert.equal(first.slice(0, 8), text.slice(0, 8), `half-way it shows "${first}"`);
@@ -749,6 +755,7 @@ test('a tilt card holds still while the pointer rests at its edge', async t => {
   await page.mouse.move(390, 200);
   await page.waitForFunction(() => document.getElementById('c').classList.contains('kx-tilting'));
   await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0">panel</div>'));
+  await frames(page);   // Firefox finds what is under the pointer in the last picture
   await page.mouse.move(388, 200);
   await page.waitForFunction(() => !document.getElementById('c').classList.contains('kx-tilting'));
   await page.evaluate(() => document.body.lastElementChild.remove());
@@ -893,7 +900,9 @@ test('what rests at the bottom of the screen is revealed, in a bar, a sheet and 
   const page = await open(t, `<div style="position:fixed;left:0;right:0;bottom:0">${line}</div><div id="sheet" style="position:fixed;left:0;bottom:-300px;height:200px;overflow:auto"><div style="height:180px"></div>${line}</div><div style="height:3000px"></div>`, { viewport: { width: 375, height: 812 } });
   await doneAll(page, 'div:not(#sheet) > ul');
   assert.equal(await page.$eval('#sheet ul', e => e.className), 'kx-wait', 'the sheet is still below the screen');
-  await page.$eval('#sheet', e => { e.style.bottom = '0'; });
+  // by a click, as people do: an idle WebKit does not tell an observer that a script alone has moved a fixed box
+  await page.$eval('#sheet', e => { document.onclick = () => { e.style.bottom = '0'; }; });
+  await page.mouse.click(100, 100);
   await doneAll(page, '#sheet ul');
   // a block that does not fit on the screen waits in the lowest strip and starts right above it
   await page.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<ul id="tall" data-kx="stagger" style="position:absolute;top:1600px;height:2000px;margin:0"><li>x</li></ul>'); Kinetik.init(); });
@@ -1054,7 +1063,8 @@ test('no line breaks elsewhere while a heading moves', async t => {
 });
 
 test('a grid, an indent, capitals and the colours of a drawing look the same while the text moves', async t => {
-  const page = await open(t, `<h1 id="grid" data-kx="split" style="display:grid;gap:10px"><span>One</span> <span>Two</span></h1><h2 id="indent" data-kx="split" style="text-indent:50px">First line</h2><h2 id="cap" data-kx="split" data-kx-mode="chars" style="text-transform:capitalize">some words</h2>
+  // Safari gives the place of a letter in whole pixels; here every browser does
+  const page = await open(t, `<script>{ const real = Range.prototype.getClientRects; Range.prototype.getClientRects = function () { return [...real.call(this)].map(r => { const left = Math.floor(r.left), right = Math.ceil(r.right); return { left, right, width: right - left, top: r.top, bottom: r.bottom, height: r.height }; }); }; }</script><h1 id="grid" data-kx="split" style="display:grid;gap:10px"><span>One</span> <span>Two</span></h1><h2 id="indent" data-kx="split" style="text-indent:50px">First line</h2><h2 id="cap" data-kx="split" data-kx-mode="chars" style="text-transform:capitalize">some words</h2>
     <h2 id="logo" data-kx="split">Logo <svg width="40" height="20"><style>.dot { fill: rgb(1, 2, 3); }</style><text class="dot" y="15">AB</text></svg></h2>`, { css: SLOW + '.kx-u{transition:none!important}' });
   const look = () => page.evaluate(() => {
     const at = sel => { const w = document.createTreeWalker(document.querySelector(sel), NodeFilter.SHOW_TEXT); while (w.nextNode()) { const n = w.currentNode, i = n.nodeValue.search(/\S/); if (i < 0 || n.parentElement.closest('kx-sr')) continue; const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1); return Math.round(r.getBoundingClientRect().left); } };
@@ -1072,9 +1082,9 @@ test('a grid, an indent, capitals and the colours of a drawing look the same whi
 test('count: the digits after a decimal mark are there on the whole way, and a grouped number has no zero in front', async t => {
   const cases = [['en', '3,14', 2], ['en', '0.75', 2], ['en', '1.234,50 €', 2], ['en', '$12,400', 0], ['en', '1,234,567.89', 2], ['en', '1.500', 3], ['en', '0.500', 3],
     ['de', '1.500 Kunden', 0], ['tr', '12.400 TL', 0], ['pt-BR', '2.500', 0], ['nl', '9.999', 0], ['de', '1.5', 1], ['de', '0.500', 3], ['de', '1.500.000', 0], ['de-CH', '1.500', 3], ['not a language', '1.500', 3]];
-  const page = await open(t, cases.map(([lang, n]) => `<p lang="${lang}"><b data-kx="count" data-kx-duration="600">${n}</b></p>`).join(''), { clock: true });
+  const page = await open(t, cases.map(([lang, n]) => `<p lang="${lang}"><b data-kx="count" data-kx-duration="6000">${n}</b></p>`).join(''), { clock: true });
   await seenAll(page);
-  const seen = await page.evaluate(() => Array.from({ length: 30 }, () => { step(16); return [...document.querySelectorAll('b kx-v')].map(e => e.textContent); }));
+  const seen = await page.evaluate(() => Array.from({ length: 30 }, () => { step(160); return [...document.querySelectorAll('b kx-v')].map(e => e.textContent); }));
   cases.forEach(([lang, text, decimals], i) => {
     for (const shown of seen.map(s => s[i])) {
       const number = shown.match(/\d[\d.,]*/)[0];

@@ -17,7 +17,7 @@ The attributes of 1.1.0 keep working. Read "Changed" if you style the generated 
 
 ### Changed
 
-- `kinetik.js` grew from 19 KB to 54 KB, with gzip from 6 KB to 17 KB. Most of it is for the points below and under "Fixed".
+- `kinetik.js` grew from 19 KB to 54 KB, with gzip from 6 KB to 18 KB. Most of it is for the points below and under "Fixed".
 - `Kinetik.reveal(element)` also reveals what waits inside the element. It starts the effect; the reference of 1.1.0 wrongly said that it jumps to the end.
 - The spans that `split`, `count` and `scramble` create exist only while the effect runs. Afterwards the element holds its own text again: searching, copying and translating the page work, and a framework finds the nodes it made.
 - Elements wait with the class `kx-wait`. Whatever the script has not set up stays visible.
