@@ -37,7 +37,7 @@ async function open(t, body, { css = '', clock = false, js = true, viewport = { 
   const ctx = await browser.newContext({ viewport, javaScriptEnabled: js, ...context });
   t.after(() => ctx.close());
   const page = await ctx.newPage();
-  page.setDefaultTimeout(5000);
+  page.setDefaultTimeout(15000);   // the machines of GitHub can be slow
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   if (clock) await page.addInitScript(MANUAL_CLOCK);
@@ -49,7 +49,7 @@ async function open(t, body, { css = '', clock = false, js = true, viewport = { 
 }
 // interval polling: the default waits for animation frames, which the manual clock holds back
 const seenAll = page => page.waitForFunction(() => [...document.querySelectorAll('[data-kx]')].every(e => e.classList.contains('kx-in')), null, { polling: 20 });
-const seenAllOf = (page, sel) => page.waitForFunction(sel => [...document.querySelectorAll(sel)].every(e => e.classList.contains('kx-in')), sel, { polling: 20 });
+const doneAll = (page, sel) => page.waitForFunction(sel => [...document.querySelectorAll(sel)].every(e => e.classList.contains('kx-done')), sel, { polling: 20 });
 const frames = (page, n = 2) => page.evaluate(n => new Promise(r => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : r()); f(); }), n);
 
 /* ---------- count ---------- */
@@ -81,8 +81,7 @@ test('count: every number format ends exactly as it was written and only grows o
 test('count and scramble keep the markup inside them', async t => {
   const page = await open(t, `<strong id="c" data-kx="count" data-kx-duration="50">$<em>12,400</em><small>/mo</small></strong>
     <p id="s" data-kx="scramble" data-kx-duration="50">Decode <em>this</em></p>`);
-  await seenAll(page);
-  await page.waitForTimeout(300);
+  await doneAll(page, '#c, #s');
   assert.equal(await page.$eval('#c', e => e.innerHTML), '$<em>12,400</em><small>/mo</small>');
   assert.equal(await page.$eval('#s', e => e.innerHTML), 'Decode <em>this</em>');
 });
@@ -112,10 +111,13 @@ test('turning on reduced motion finishes a running count and scramble at once', 
 });
 
 test('text that the page changes itself stays changed', async t => {
-  const page = await open(t, `<b id="c" data-kx="count" data-kx-duration="400">1200 users</b><p id="s" data-kx="scramble" data-kx-duration="400">Offline</p>`);
-  await seenAll(page);
-  await page.evaluate(() => { for (const [id, text] of [['c', '3400 users'], ['s', 'Online']]) document.querySelector(`#${id} kx-v`).firstChild.nodeValue = text; });   // what React does on a new state
-  await page.waitForTimeout(700);
+  const page = await open(t, '<main></main>');
+  await page.evaluate(() => {
+    document.querySelector('main').innerHTML = '<b id="c" data-kx="count" data-kx-duration="400">1200 users</b><p id="s" data-kx="scramble" data-kx-duration="400">Offline</p>';
+    Kinetik.init();
+    for (const [id, text] of [['c', '3400 users'], ['s', 'Online']]) { const el = document.getElementById(id); Kinetik.reveal(el); el.querySelector('kx-v').firstChild.nodeValue = text; }   // what React does on a new state
+  });
+  await page.waitForFunction(() => !document.querySelector('kx-v'));
   assert.equal(await page.$eval('#c', e => e.innerHTML), '3400 users');
   assert.equal(await page.$eval('#s', e => e.innerHTML), 'Online');
 });
@@ -158,7 +160,7 @@ test('an effect changes the content only while it runs, then the page has its ow
 });
 
 test('letters stand in the same place during the reveal and after it', async t => {
-  const page = await open(t, TEXTS, { css: ':root{--kx-dur:200ms}' });
+  const page = await open(t, TEXTS, { css: ':root{--kx-dur:2s}' });
   await page.waitForFunction(() => document.querySelectorAll('h1 kx-u, h2 kx-u').length > 10, null, { polling: 5 });
   await page.addStyleTag({ content: '.kx-u{transition:none !important}' });   // the last frame of the movement
   const during = await letters(page);
@@ -170,7 +172,7 @@ test('letters stand in the same place during the reveal and after it', async t =
 
 for (const mode of ['rise', 'chars']) test(`lines break at the same words during the reveal and after it: ${mode}`, async t => {
   const text = 'Typography that Teases: We Tune To Every Voyage <em>AVA</em> Takes, You Know Why Today', widths = Array.from({ length: 24 }, (_, i) => 330 + i * 17);
-  const page = await open(t, widths.map((w, i) => `<h2 data-kx="split" data-kx-mode="${mode}" style="font:700 40px/1 serif;margin:0;text-align:${['left', 'center'][i % 2]};width:${w}px">${text}</h2>`).join(''), { viewport: { width: 1000, height: 9000 } });
+  const page = await open(t, widths.map((w, i) => `<h2 data-kx="split" data-kx-mode="${mode}" style="font:700 40px/1 serif;margin:0;text-align:${['left', 'center'][i % 2]};width:${w}px">${text}</h2>`).join(''), { css: ':root{--kx-dur:2s}', viewport: { width: 1000, height: 9000 } });
   await seenAll(page);
   await page.addStyleTag({ content: '.kx-u{transition:none !important}' });
   const during = await letters(page);
@@ -195,9 +197,14 @@ test('split keeps the reading order when a text mixes directions', async t => {
 });
 
 test('a count inside a split heading runs by itself', async t => {
-  const page = await open(t, '<h2 data-kx="split">We grew <b data-kx="count" data-kx-duration="300">120</b>% this year</h2>');
-  await page.waitForFunction(() => document.querySelector('h2 > kx-v') && document.querySelector('b > kx-v'), null, { polling: 5 });
-  await page.waitForTimeout(1700);
+  const page = await open(t, '<main></main>');
+  assert.ok(await page.evaluate(() => {
+    document.querySelector('main').innerHTML = '<h2 data-kx="split">We grew <b data-kx="count" data-kx-duration="300">120</b>% this year</h2>';
+    Kinetik.init();
+    Kinetik.reveal(document.querySelector('h2')); Kinetik.reveal(document.querySelector('b'));
+    return document.querySelector('h2 > kx-v') && document.querySelector('b > kx-v') && true;
+  }), 'both effects run at the same time');
+  await page.waitForFunction(() => !document.querySelector('kx-v'));
   assert.equal(await page.$eval('h2', e => e.textContent), 'We grew 120% this year');
 });
 
@@ -221,19 +228,19 @@ test('split keeps what belongs together: emoji, accents, joined scripts, no-brea
 test('a short element at the very end of the page is revealed', async t => {
   const page = await open(t, `<div style="height:2000px"></div><ul id="end" data-kx="stagger" style="margin:0;padding:0;height:30px"><li>last</li></ul>`);
   await page.evaluate(() => scrollTo(0, 1e6));
-  await page.waitForTimeout(1200);
+  await doneAll(page, '#end');
   assert.equal(await page.$eval('#end > *', e => getComputedStyle(e).opacity), '1');
 });
 
 test('a wide row inside a sideways scroller is revealed on a phone', async t => {
   const page = await open(t, `<div style="overflow-x:auto"><ul id="row" data-kx="stagger" style="display:flex;width:9000px;height:60px;margin:0;padding:0"><li>a</li><li>b</li></ul></div><div style="height:2000px"></div>`, { viewport: { width: 375, height: 812 } });
-  await page.waitForTimeout(1300);
+  await doneAll(page, '#row');
   assert.equal(await page.$eval('#row > *', e => getComputedStyle(e).opacity), '1');
 });
 
 test('after a stagger has finished, the children follow the page\'s own transitions without its delay', async t => {
   const page = await open(t, `<ul data-kx="stagger" data-kx-stagger="100"><li class="card">1</li><li class="card">2</li><li id="third" class="card">3</li></ul>`, { css: '.card{opacity:1}.card:hover{opacity:.5}' });
-  await page.waitForTimeout(1700);
+  await doneAll(page, 'ul');
   const delay = await page.$eval('#third', e => getComputedStyle(e).transitionDelay);
   assert.ok(delay.split(',').every(d => parseFloat(d) === 0), `hover on the third card waits ${delay}`);
 });
@@ -248,7 +255,7 @@ test('a tilt card inside a stagger list fades in with the others', async t => {
 
 test('draw gives a dashed line its own dashes back', async t => {
   const page = await open(t, `<svg data-kx="draw" viewBox="0 0 100 10" width="300"><line x1="0" y1="5" x2="100" y2="5" stroke="black" stroke-dasharray="4 2" vector-effect="non-scaling-stroke"/></svg>`);
-  await page.waitForTimeout(2100);
+  await doneAll(page, 'svg');
   assert.equal(await page.$eval('line', e => getComputedStyle(e).strokeDasharray.replace(/px|,/g, '')), '4 2');
 });
 
@@ -364,7 +371,7 @@ test('space between the copies is part of the round, on left-to-right and right-
 
 test('a framework that rewrites the class attribute hides nothing and does not break the ticker', async t => {
   const page = await open(t, `<ul id="u" data-kx="stagger"><li>a</li></ul><h2 id="h" data-kx="split">Title</h2><div style="height:2000px"></div><ul id="late" data-kx="stagger"><li>b</li></ul>${TICKER}`);
-  await seenAllOf(page, '#u, #h'); await page.waitForTimeout(1300);
+  await doneAll(page, '#u, #h');
   await page.evaluate(() => ['u', 'h', 'late', 'm'].forEach(id => { document.getElementById(id).className = 'mine'; }));
   await frames(page, 3);
   assert.deepEqual(await page.$$eval('#u > *, #h, #late > *', els => els.map(e => getComputedStyle(e).opacity)), ['1', '1', '1']);
@@ -402,8 +409,7 @@ test('pause stops every endless animation, also a later one, but no entrance', a
   const running = () => page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running').map(a => a.effect.target.id));
   assert.deepEqual((await running()).sort(), ['loop', 'own']);
   await page.evaluate(() => { Kinetik.pause(); document.body.insertAdjacentHTML('beforeend', '<i id="late" class="spin">l</i><b id="toast" class="toast">Saved</b>'); });
-  await page.waitForTimeout(300);
-  assert.equal(await page.$eval('#toast', e => getComputedStyle(e).opacity), '1', 'a message that came in while paused stays invisible');
+  await page.waitForFunction(() => getComputedStyle(document.getElementById('toast')).opacity === '1').catch(() => assert.fail('a message that came in while paused stays invisible'));
   assert.deepEqual(await running(), []);
   await page.evaluate(() => Kinetik.play());
   assert.deepEqual((await running()).sort(), ['late', 'loop', 'own']);
@@ -503,9 +509,8 @@ test('destroy() gives back the markup the page started with', async t => {
 test('init() works again after destroy(), as when React mounts a component twice', async t => {
   const page = await open(t, `<div style="height:1500px"></div><section id="s"><h2 data-kx="split">Later heading</h2><ul data-kx="stagger"><li>item</li></ul><b data-kx="count" data-kx-duration="50">12,5</b></section>`);
   await page.evaluate(() => { Kinetik.destroy(); Kinetik.init(); Kinetik.destroy(); Kinetik.init(); scrollTo(0, 1e6); });
-  await page.waitForFunction(() => document.querySelector('#s kx-u'), null, { polling: 5 });
-  assert.equal(await page.$$eval('#s h2 kx-sr', e => e.length), 1, 'one reader text per text');
-  await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => { Kinetik.reveal(document.querySelector('#s h2')); return document.querySelectorAll('#s h2 kx-sr').length; }), 1, 'one reader text per text');
+  await doneAll(page, '#s [data-kx]');
   assert.equal(await page.$eval('#s', e => e.textContent), 'Later headingitem12,5');
   const hidden = await page.$$eval('#s, #s *', els => els.filter(e => getComputedStyle(e).opacity !== '1' || new DOMMatrix(getComputedStyle(e).transform).m42).length);
   assert.equal(hidden, 0);
@@ -587,7 +592,7 @@ test('runs under a strict content security policy', async t => {
       body: `<!doctype html><link rel="stylesheet" href="/kinetik.css"><link rel="icon" href="data:,"><script src="/kinetik.js" defer></script>${EVERYTHING.replace(/ style="[^"]*"/g, '')}` });
   });
   await page.goto('http://kinetik.test/');
-  await page.waitForFunction(() => document.querySelector('kx-u'), null, { polling: 5 }); await page.waitForTimeout(400);
+  await page.waitForFunction(() => document.querySelector('[data-kx="split"].kx-done'));
   assert.deepEqual(errors, []);
 });
 

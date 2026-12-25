@@ -34,9 +34,11 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run test:runtime
-      - run: npm run test:smoke
+      - name: npm run test:smoke
+        if: ${{ !cancelled() }}
+        run: npm run test:smoke
       - name: npm run test:contrast
-        if: matrix.browser == 'chromium'
+        if: ${{ !cancelled() && matrix.browser == 'chromium' }}
         run: npm run test:contrast
 
   package:

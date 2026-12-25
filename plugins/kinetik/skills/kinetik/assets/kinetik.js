@@ -238,12 +238,15 @@
       rulers.forEach(function (r) { r.remove(); });
     }
     el.style.whiteSpace = own;
+    var rest = 0;   // browsers place boxes in steps of 1/64 px; what a step leaves over goes to the next box, or it would add up
     units.forEach(function (u, i) {
       var a = units[i - 1], first = !a || a.eye !== u.eye, gap;
-      if (a && Math.abs(a.was.bottom - u.was.bottom) > Math.max(a.was.height, u.was.height) / 2) return;   // it starts a new line
+      if (a && Math.abs(a.was.bottom - u.was.bottom) > Math.max(a.was.height, u.was.height) / 2) { rest = 0; return; }   // it starts a new line
       if (ends) gap = ends[i] - now[i].width - (first ? 0 : ends[i - 1] - now[i - 1].width) - start(now[i]) + start(first ? eyes[i] : now[i - 1]);
       else gap = a ? start(u.was) - start(a.was) - start(now[i]) + start(now[i - 1]) : 0;
-      if (Math.abs(gap) > 0.01) u.el.style.marginInlineStart = gap.toFixed(2) + 'px';
+      var step = Math.round((gap + rest) * 64) / 64;
+      rest += gap - step;
+      if (step) u.el.style.marginInlineStart = step + 'px';
     });
   }
 
