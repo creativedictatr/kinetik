@@ -365,11 +365,12 @@
   }
 
   // Some looks do not survive being cut into boxes: 2 is a gradient that shines through the letters, 1 a line that runs
-  // under them, or vertical text.
+  // under them, vertical text, text in columns, or a large first letter.
   function uncut(el) {
-    var s = getComputedStyle(el);
+    var s = getComputedStyle(el), first = getComputedStyle(el, '::first-letter');
     return /text/.test(s.webkitBackgroundClip || s.backgroundClip) ? 2 :
-      !/none/.test(s.textDecorationLine) || !/^horizontal/.test(s.writingMode) ? 1 : 0;
+      !/none/.test(s.textDecorationLine) || !/^horizontal/.test(s.writingMode) ||
+      s.columnCount !== 'auto' || s.columnWidth !== 'auto' || first && first.fontSize && first.fontSize !== s.fontSize ? 1 : 0;
   }
   // Adds a way to the place the page gives an element, and leaves that place, its style and its transitions alone.
   function glide(el, from, to, time) {
@@ -561,7 +562,7 @@
         return match;
       });
       if (!match || match[0].replace(/\D/g, '').length > 15) {
-        if (node) warn(el, 'count needs a number with 15 digits at most');
+        if (node) warn(el, 'count needs a number written with the digits 0-9, 15 of them at most');
         return 0;
       }
       if (!(duration > 0)) return 0;
@@ -801,6 +802,11 @@
       master.setAttribute('aria-hidden', 'true');
       master.classList.add('kx-copy');
       [master].concat(list(master.querySelectorAll('[id]'))).forEach(function (n) { n.removeAttribute('id'); });
+      // Fields in a copy belong to no form: they are not sent, not checked, and take no choice from the real ones.
+      list(master.querySelectorAll('input,select,textarea,button,output,fieldset,object')).forEach(function (n) {
+        n.removeAttribute('name');
+        n.setAttribute('form', '');
+      });
       list(master.querySelectorAll(FOCUSABLE)).forEach(function (n) { n.setAttribute('tabindex', '-1'); });
       // Links, images and controls stay in the original track for readers and keyboards; only a text ticker
       // is swapped for a twin, so its items are read once as a list ("a, b, c") instead of run together.

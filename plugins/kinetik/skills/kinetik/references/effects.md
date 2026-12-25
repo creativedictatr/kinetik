@@ -26,7 +26,7 @@ Markup, options and styles for every effect. Options are read when the element i
 
 - `<em>`, `<strong>`, `<br>` and links inside the heading keep working.
 - Emoji, accented letters, joined scripts such as Arabic, and words with a no-break space stay whole.
-- A headline with a gradient in its letters (`background-clip: text`), underlined text and vertical text appear as one piece, because the look would not survive the cutting. If the gradient belongs to an element around the headline, the headline is simply there.
+- A headline with a gradient in its letters (`background-clip: text`), underlined text, vertical text, text in CSS columns and a headline with a large `::first-letter` appear as one piece, because the look would not survive the cutting. If the gradient belongs to an element around the headline, the headline is simply there.
 - One heading or one short line per element, not a paragraph.
 
 ### stagger
@@ -55,7 +55,7 @@ The direct children fade in and rise, each one when it comes into view. Those th
 <span data-kx="count" data-kx-duration="2000">1.234,50 €</span>
 ```
 
-Counts the first number in the text up from zero and ends with the text exactly as you wrote it. `data-kx-duration` is `1400` milliseconds by default. It understands `12,400`, `1.234.567`, `1 234,5`, `1'234'567`, `1,23,45,678`, `0.75`, and signs and units around them. Numbers with more than 15 digits are left alone. Use it only for real figures.
+Counts the first number in the text up from zero and ends with the text exactly as you wrote it. `data-kx-duration` is `1400` milliseconds by default. It understands `12,400`, `1.234.567`, `1 234,5`, `1'234'567`, `1,23,45,678`, `0.75`, and signs and units around them. Numbers with more than 15 digits, and those written with other digits than 0 to 9, are left alone. Use it only for real figures.
 
 `1.000` is a thousand in German and one in English. A single dot before exactly three digits is therefore read in the language of the page, from the `lang` attribute; without one, as in English. A single comma before three digits always separates thousands. This only matters on the way up: the end is always the text you wrote.
 
@@ -81,7 +81,7 @@ They work with a mouse or trackpad. On touch screens nothing happens.
 
 The element follows the pointer by a share of its distance from the middle: `0.35` by default, `0` is none, `1` sticks to the pointer. The way is added to the place your page gives the element, so your own `translate`, `transform` and `transition` stay.
 
-A browser does not move elements that are `display: inline`, as links are. Kinetik makes such an element `inline-block`; `tilt` and `parallax` do the same.
+A browser does not move elements that are `display: inline`, as links are. Kinetik makes such an element `inline-block`; `tilt` and `parallax` do the same. A link with a vertical `padding` then takes more room in its line, so give it `display: inline-block` in your own CSS and nothing moves when the script starts.
 
 ### tilt
 
@@ -137,7 +137,7 @@ The box has exactly one child, the row with the items. The row is copied until t
 | `data-kx-controls` | on | `off` leaves the pause button out. Only when the page has its own `data-kx-pause` button |
 
 - It stops while the pointer is over it or something in it has the focus, and rests off the screen. The pointer on the pause button does not count, so that Play works at once.
-- The copies follow the original: when the page changes the row, a price for example, they show the new one, and a click on a copy counts as a click on the original.
+- The copies follow the original: when the page changes the row, a price for example, they show the new one, and a click on a copy counts as a click on the original. Form fields in a copy are not sent and not checked.
 - The pause button is called "Pause motion" for screen readers. On a page in another language use your own button. The row fades out in front of it, unless the box has a background or a border or is lower than 32 px.
 - A row with text only is read as one list. A row with links, images or buttons is read as it is, once, and a link that gets the focus is brought into view.
 - Without JavaScript, and with reduced motion, the row stands still and nothing is cut off.

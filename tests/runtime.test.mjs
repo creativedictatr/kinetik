@@ -518,6 +518,20 @@ test('copies of a ticker do not repeat ids', async t => {
   assert.deepEqual(await page.evaluate(() => ['track', 'logo'].map(i => document.querySelectorAll('#' + i).length)), [1, 1]);
 });
 
+test('form fields in the copies of a ticker are not sent and take no choice away', async t => {
+  const row = '<input type="radio" name="size" value="L" checked><input name="mail" value="a@b.c"><input required>';
+  const page = await open(t, `<form id="f"><div data-kx="marquee"><div>${row}</div></div></form><div data-kx="marquee" id="loose"><div>${row}</div></div>`);
+  const state = () => page.evaluate(() => [
+    new URLSearchParams(new FormData(document.getElementById('f'))).toString(),
+    document.querySelectorAll('.kx-copy input').length > 0,
+    [...document.getElementById('f').elements].filter(e => e.tagName === 'INPUT').length,
+    document.querySelector('#loose > :not(.kx-copy) input').checked,
+  ]);
+  assert.deepEqual(await state(), ['size=L&mail=a%40b.c', true, 3, true]);
+  await page.evaluate(() => Kinetik.destroy());
+  assert.deepEqual(await state(), ['size=L&mail=a%40b.c', false, 3, true]);
+});
+
 test('scrolling speeds the ticker up equally on 60 Hz and 120 Hz screens', async t => {
   const run = async hz => {
     const page = await open(t, TICKER + '<div style="height:90000px"></div>', { clock: true });
@@ -882,11 +896,11 @@ test('magnetic, tilt and parallax work on an inline element, and only there set 
 test('a headline that cannot be cut into boxes appears as one piece', async t => {
   const clip = 'background:linear-gradient(90deg,red,blue);-webkit-background-clip:text;background-clip:text;color:transparent';
   const page = await open(t, `<h1 id="gradient" data-kx="split" style="${clip}">Gradient text</h1><h1 id="part" data-kx="split" data-kx-mode="chars">With a <span style="${clip}">gradient word</span></h1>
-    <h1 id="link" data-kx="split">With a <a href="#x">link</a></h1><h1 id="tall" data-kx="split" style="writing-mode:vertical-rl;height:200px">Tall</h1><div style="${clip}"><h1 id="around" data-kx="split">Inside a gradient</h1></div>`, { css: SLOW });
+    <h1 id="link" data-kx="split">With a <a href="#x">link</a></h1><h1 id="tall" data-kx="split" style="writing-mode:vertical-rl;height:200px">Tall</h1><h1 id="columns" data-kx="split" style="columns:2">Text in two columns</h1><h1 id="cap" data-kx="split">Large first letter</h1><div style="${clip}"><h1 id="around" data-kx="split">Inside a gradient</h1></div>`, { css: SLOW + '#cap::first-letter{float:left;font-size:3em}' });
   await seenAll(page); await frames(page);
   await holdAt(page, 1000);
   assert.equal(await page.$$eval('kx-u', els => els.length), 0);
-  for (const id of ['gradient', 'part', 'link', 'tall']) {
+  for (const id of ['gradient', 'part', 'link', 'tall', 'columns', 'cap']) {
     const [opacity, y] = await page.$eval('#' + id, e => { const s = getComputedStyle(e); return [Number(s.opacity), parseFloat(s.translate.split(' ')[1])]; });
     assert.ok(opacity > 0 && opacity < 1 && y > 0, `${id}: opacity ${opacity}, ${y}px below its place`);
   }
