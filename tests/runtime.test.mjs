@@ -550,9 +550,17 @@ for (const [name, last, reducedMotion] of [['with reduced motion', '<a id="last"
   });
 
 test('copied buttons are no part of the form', async t => {
-  const page = await open(t, `<form id="f"><div data-kx="marquee"><div>${'<button name="go">Go</button> '}</div></div></form>`);
+  const page = await open(t, '<form id="f"><div data-kx="marquee"><div><button name="go">Go</button> <output name="sum">1</output> <button is="my-button" type="button">Not loaded</button></div></div></form>');
   await frames(page);
-  assert.deepEqual(await page.evaluate(() => [document.querySelectorAll('.kx-copy').length > 0, document.getElementById('f').elements.go instanceof HTMLButtonElement]), [true, true]);
+  assert.deepEqual(await page.evaluate(() => [document.querySelectorAll('.kx-copy').length > 0, ['go', 'sum'].map(n => document.getElementById('f').elements[n].nodeType)]), [true, [1, 1]]);
+  assert.deepEqual(page.errors, []);
+  const sent = await page.evaluate(() => {
+    let sent = 0;
+    document.getElementById('f').addEventListener('submit', e => { e.preventDefault(); sent++; });
+    document.querySelector('.kx-copy button').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+    return sent;
+  });
+  assert.equal(sent, 1, 'a click on a copied button with a key held');
 });
 
 test('a form element whose script loads later stops the ticker', async t => {

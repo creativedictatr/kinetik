@@ -793,7 +793,7 @@
     function asks(row) {
       return [row].concat(list(row.querySelectorAll('*'))).some(function (n) {
         var made = global.customElements && global.customElements.get(n.localName);
-        if (global.customElements && n.matches(':not(:defined)') && later.indexOf(n.localName) < 0) {   // its script is still loading
+        if (global.customElements && /-/.test(n.localName) && n.matches(':not(:defined)') && later.indexOf(n.localName) < 0) {   // its script is still loading
           later.push(n.localName);
           global.customElements.whenDefined(n.localName).then(function () { if (el.__kx && el.__kx.refresh === build) build(); });
         }
@@ -829,7 +829,7 @@
       master.setAttribute('aria-hidden', 'true');
       master.classList.add('kx-copy');
       [master].concat(list(master.querySelectorAll('[id]'))).forEach(function (n) { n.removeAttribute('id'); });
-      list(master.querySelectorAll('button,input')).forEach(function (n) { n.setAttribute('form', ''); });   // or form.elements would list them
+      list(master.querySelectorAll('button,input,output,fieldset,object')).forEach(function (n) { n.setAttribute('form', ''); });   // or form.elements would list them
       list(master.querySelectorAll('label[for]')).forEach(function (n) { n.removeAttribute('for'); });
       list(master.querySelectorAll(FOCUSABLE)).forEach(function (n) { n.setAttribute('tabindex', '-1'); });
       // Links, images and controls stay in the original track for readers and keyboards; only a text ticker
@@ -854,7 +854,7 @@
     // A copy looks like the original, so a click on it counts as one on the original. A link opened in a new tab works anyway.
     on(undo, el, 'click', function (e) {
       var copy = e.target.closest('.kx-copy');
-      if (!copy || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (!copy || (e.ctrlKey || e.metaKey || e.shiftKey) && e.target.closest('a[href]')) return;
       function all(row) { return [row].concat(list(row.querySelectorAll('*')).filter(function (n) { return !/^kx-/i.test(n.nodeName); })); }
       var target = e.target;
       while (/^kx-/i.test(target.nodeName)) target = target.parentNode;   // a letter of an effect inside the ticker
