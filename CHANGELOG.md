@@ -51,6 +51,7 @@ The attributes of 1.1.0 keep working. Read "Changed" if you style the generated 
 - The `horizon` background showed a strip of sky below the hill in short sections.
 - Turning on reduced motion did not finish a count that was running.
 - A ticker in a CSS grid grew wider than its place and lost its pause button.
+- In Safari, text with a reveal effect that broke over several CSS columns stayed hidden.
 - A ticker with form fields stands still. Its copies were sent with the form and took the choice from a radio button.
 - A link inside a ticker could have the keyboard focus while it was off the screen.
 - Loading the script twice ran every effect twice.

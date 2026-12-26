@@ -253,6 +253,13 @@
     state.view.add(el);
   }
 
+  // Safari can say that text which breaks over CSS columns is not in view, so there the place on the screen decides.
+  function columned(el) {
+    for (var p = el.parentElement; p; p = p.parentElement) if (columns(getComputedStyle(p))) return true;
+    return false;
+  }
+  function columns(s) { return s.columnCount !== 'auto' || s.columnWidth !== 'auto'; }
+
   // Tells when elements come into view: calls seen() with those that did.
   function lookout(seen) {
     var all = new Set(), near = new Set(), timer = 0;
@@ -271,7 +278,8 @@
       if (all.size) timer = setTimeout(function () {
         tell(Array.from(all).filter(function (el) {
           var r = el.getBoundingClientRect(), all = el.parentNode.getBoundingClientRect();   // or its bar
-          return near.has(el) && (r.top > -1 && r.bottom < global.innerHeight + 1 || all.bottom < global.innerHeight + 1);
+          if (!near.has(el)) return r.bottom > 0 && r.top < global.innerHeight && r.right > 0 && r.left < global.innerWidth && columned(el);
+          return (r.top > -1 && r.bottom < global.innerHeight + 1 || all.bottom < global.innerHeight + 1);
         }));
       }, 150);
     }
@@ -370,7 +378,7 @@
     var s = getComputedStyle(el), first = getComputedStyle(el, '::first-letter');
     return /text/.test(s.webkitBackgroundClip || s.backgroundClip) ? 2 :
       !/none/.test(s.textDecorationLine) || !/^horizontal/.test(s.writingMode) ||
-      own && (s.columnCount !== 'auto' || s.columnWidth !== 'auto') ||
+      own && columns(s) ||
       first && (first.fontSize && first.fontSize !== s.fontSize || /\d/.test(first.initialLetter || first.webkitInitialLetter)) ? 1 : 0;
   }
   // Adds a way to the place the page gives an element, and leaves that place, its style and its transitions alone.
@@ -784,7 +792,7 @@
     // True when there is something in the row that a visitor fills in or that is sent with a form.
     function asks(row) {
       return [row].concat(list(row.querySelectorAll('*'))).some(function (n) {
-        var made = global.customElements && customElements.get(n.localName);
+        var made = global.customElements && global.customElements.get(n.localName);
         return n.matches('input:not([type=button],[type=submit],[type=reset],[type=image]),select,textarea') || n.isContentEditable || made && made.formAssociated;
       });
     }

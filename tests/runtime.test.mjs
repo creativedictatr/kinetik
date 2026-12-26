@@ -908,6 +908,17 @@ test('magnetic, tilt and parallax work on an inline element, and only there set 
   assert.equal(await page.$eval('p', e => e.outerHTML), body.slice(0, body.indexOf('</p>') + 4));
 });
 
+test('content in CSS columns appears when it comes into view, and not before', async t => {
+  const page = await open(t, `<div style="columns:3"><h2 id="top" data-kx="split">Three words here</h2><div id="row" data-kx="stagger"><p>One</p><p>Two</p></div></div>
+    <div style="columns:3"><p id="broken" data-kx="split">${'Text that breaks over the columns. '.repeat(20)}</p></div>
+    <div style="height:3000px"></div><div style="columns:2"><p id="low" data-kx="split">${'Far down on the page. '.repeat(20)}</p></div>`);
+  await page.waitForFunction(() => ['top', 'row', 'broken'].every(id => !document.querySelector(`#${id}.kx-wait, #${id} .kx-wait`)), null, { polling: 20 });
+  await page.waitForTimeout(400);
+  assert.equal(await page.$eval('#low', e => e.classList.contains('kx-wait')), true);
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await page.waitForFunction(() => document.getElementById('low').classList.contains('kx-in'), null, { polling: 20 });
+});
+
 test('a headline in a card between columns is still cut, and one with `initial-letter` is not', async t => {
   const page = await open(t, '<div style="columns:3"><h2 id="card" data-kx="split">Three words here</h2></div><h2 id="cap" data-kx="split">Large first letter</h2>', { css: SLOW + '#cap::first-letter{initial-letter:2}' });
   await seenAll(page); await frames(page);
