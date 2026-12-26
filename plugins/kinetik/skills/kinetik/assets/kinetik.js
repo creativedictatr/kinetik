@@ -783,7 +783,7 @@
       return false;
     }
     var FOCUSABLE = 'a[href],button,input,select,textarea,[tabindex]';
-    var undo = el.__kx.undo, shown = [], copies, master, btn = null;
+    var undo = el.__kx.undo, shown = [], later = [], copies, master, btn = null;
     var least = Math.max(2, num(el, 'copies', 2));
     var speed = num(el, 'speed', 60);              // px per second
     var left = str(el, 'direction', 'left') !== 'right';
@@ -793,7 +793,11 @@
     function asks(row) {
       return [row].concat(list(row.querySelectorAll('*'))).some(function (n) {
         var made = global.customElements && global.customElements.get(n.localName);
-        return n.matches('input:not([type=button],[type=submit],[type=reset],[type=image]),select,textarea') || n.isContentEditable || made && made.formAssociated;
+        if (global.customElements && n.matches(':not(:defined)') && later.indexOf(n.localName) < 0) {   // its script is still loading
+          later.push(n.localName);
+          global.customElements.whenDefined(n.localName).then(function () { if (el.__kx && el.__kx.refresh === build) build(); });
+        }
+        return n.shadowRoot && list(n.shadowRoot.children).some(asks) || n.matches('input:not([type=button],[type=submit],[type=reset],[type=image]),select,textarea') || n.isContentEditable || made && made.formAssociated;
       });
     }
     function fill() {
@@ -825,6 +829,7 @@
       master.setAttribute('aria-hidden', 'true');
       master.classList.add('kx-copy');
       [master].concat(list(master.querySelectorAll('[id]'))).forEach(function (n) { n.removeAttribute('id'); });
+      list(master.querySelectorAll('button,input')).forEach(function (n) { n.setAttribute('form', ''); });   // or form.elements would list them
       list(master.querySelectorAll('label[for]')).forEach(function (n) { n.removeAttribute('for'); });
       list(master.querySelectorAll(FOCUSABLE)).forEach(function (n) { n.setAttribute('tabindex', '-1'); });
       // Links, images and controls stay in the original track for readers and keyboards; only a text ticker
@@ -878,7 +883,8 @@
       }
     });
     on(undo, el, 'focusout', function () { focus = false; });
-    on(undo, el, 'scroll', function () { el.scrollLeft = 0; });   // the ticker moves its row; a browser scrolling the box would leave a gap
+    // A ticker moves its row, and a browser scrolling the box would leave a gap. One that stands still has to scroll.
+    on(undo, el, 'scroll', function () { if (copies.length && !reduced()) el.scrollLeft = 0; });
 
     if (str(el, 'controls', 'on') !== 'off') {   // "off" only when the page has its own data-kx-pause button
       btn = doc.createElement('button');

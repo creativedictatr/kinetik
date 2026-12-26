@@ -137,11 +137,11 @@ The box has exactly one child, the row with the items. The row is copied until t
 | `data-kx-controls` | on | `off` leaves the pause button out. Only when the page has its own `data-kx-pause` button |
 
 - It stops while the pointer is over it or something in it has the focus, and rests off the screen. The pointer on the pause button does not count, so that Play works at once.
-- The copies follow the original: when the page changes the row, a price for example, they show the new one, and a click on a copy counts as a click on the original.
-- A row with form fields stands still, and the console says why: text typed into a copy would be lost. Put the form next to the ticker. Buttons and links are fine.
+- The copies follow the original: when the page changes the row, a price for example, they show the new one, and a click on a copy counts as a click on the original. Only a listener in the capture phase further up, on `document` for example, hears both.
+- A row with form fields stands still, and the console says why: text typed into a copy would be lost. What does not fit can be scrolled. Better put the form next to the ticker. Buttons and links are fine.
 - The pause button is called "Pause motion" for screen readers. On a page in another language use your own button. The row fades out in front of it, unless the box has a background or a border or is lower than 32 px.
 - A row with text only is read as one list. A row with links, images or buttons is read as it is, once, and a link that gets the focus is brought into view.
-- Without JavaScript, and with reduced motion, the row stands still and nothing is cut off.
+- Without JavaScript, and with reduced motion, the row stands still. A long line wraps, and one that cannot wrap can be scrolled sideways.
 
 ## Pause
 

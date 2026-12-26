@@ -534,6 +534,36 @@ for (const [name, field] of Object.entries({
   assert.deepEqual(await page.evaluate(() => [document.querySelectorAll('.kx-copy').length, document.querySelectorAll('[data-kx-run]').length, [...document.querySelectorAll('.kx-pause')].filter(b => b.offsetWidth).length]), [0, 0, 0]);
 });
 
+for (const [name, last, reducedMotion] of [['with reduced motion', '<a id="last" href="#x">Wheat bread</a>', 'reduce'], ['with a form field', '<input id="last">', 'no-preference']])
+  test(`a ticker that stands still ${name} can be scrolled to its end`, async t => {
+    const items = Array.from({ length: 6 }, (_, i) => `<span style="flex:none;width:150px"><a href="#${i}">Bread ${i}</a></span>`).join('');
+    const page = await open(t, `<div id="m" data-kx="marquee"><div style="display:flex">${items}<span style="flex:none;width:200px">${last}</span></div></div>`, { viewport: { width: 375, height: 400 }, reducedMotion });
+    const visible = () => page.evaluate(() => { const b = document.getElementById('last').getBoundingClientRect(); return b.left >= -1 && b.right <= 376; });
+    assert.equal(await visible(), false);
+    await page.evaluate(() => { document.getElementById('m').scrollLeft = 9999; });
+    await page.waitForTimeout(200);
+    assert.equal(await visible(), true, 'scrolled');
+    await page.evaluate(() => { document.getElementById('m').scrollLeft = 0; document.getElementById('last').focus(); });
+    await page.waitForTimeout(500);
+    // Safari scrolls a field only until its text cursor shows
+    assert.ok(await page.evaluate(() => document.getElementById('last').getBoundingClientRect().left < 375), 'focused');
+  });
+
+test('copied buttons are no part of the form', async t => {
+  const page = await open(t, `<form id="f"><div data-kx="marquee"><div>${'<button name="go">Go</button> '}</div></div></form>`);
+  await frames(page);
+  assert.deepEqual(await page.evaluate(() => [document.querySelectorAll('.kx-copy').length > 0, document.getElementById('f').elements.go instanceof HTMLButtonElement]), [true, true]);
+});
+
+test('a form element whose script loads later stops the ticker', async t => {
+  const page = await open(t, '<form id="f"><div data-kx="marquee"><div>Join us <x-late></x-late></div></div></form>');
+  await frames(page);
+  assert.ok(await page.evaluate(() => document.querySelectorAll('.kx-copy').length));
+  await page.evaluate(() => { customElements.define('x-late', class extends HTMLElement { static formAssociated = true; }); });
+  await frames(page);
+  assert.equal(await page.evaluate(() => document.querySelectorAll('.kx-copy').length), 0);
+});
+
 test('a ticker stops when a form field comes into its row, and goes on when it leaves', async t => {
   const page = await open(t, TICKER);
   const copies = () => page.evaluate(() => [document.querySelectorAll('.kx-copy').length > 0, document.querySelectorAll('[data-kx-run]').length]);
