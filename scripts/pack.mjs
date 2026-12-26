@@ -1,5 +1,5 @@
-// Packs plugins/kinetik/skills/kinetik into dist/kinetik-skill.zip for Claude.ai
-// (Settings → Capabilities → Skills → Upload). No dependencies: a minimal ZIP writer.
+// Packs plugins/kinetik/skills/kinetik into dist/kinetik-skill.zip for the Claude app and claude.ai
+// (Plugins → Add → Upload plugin). No dependencies: a minimal ZIP writer. Needs Node 22.2 (zlib.crc32).
 import { readdirSync, readFileSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
 import { deflateRawSync, crc32 } from 'node:zlib';
 import path from 'node:path';
