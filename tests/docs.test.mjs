@@ -35,6 +35,12 @@ test('every link in the documents leads somewhere', () => {
   assert.deepEqual(broken, []);
 });
 
+test('the gallery links to files and not to folders, which a web server does not list', () => {
+  const targets = names(GALLERY.replace(/<pre>[\s\S]*?<\/pre>/g, ''), /(?:href|src)="(?!https?:|data:|#)([^"#?]+)"/g);
+  assert.ok(targets.length > 12);
+  assert.deepEqual(targets.filter(t => t.endsWith('/') || !existsSync(path.join(root, t))), []);
+});
+
 test('README, skill and reference name every effect, background, shape and scene', () => {
   assert.deepEqual(names(SKILL, /^\| `(\w+)` \| [^|]+ \| [^|]+ \|$/gm).filter(n => effects.includes(n)), effects, 'effects in SKILL.md');
   assert.deepEqual(names(README.match(/\*\*11 effects\*\*.*/)[0], /`(\w+)`/g), effects, 'effects in README.md');
