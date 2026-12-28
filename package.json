@@ -21,6 +21,6 @@
     "pack": "node scripts/pack.mjs"
   },
   "devDependencies": {
-    "playwright": "1.63.0"
+    "playwright": "1.66.1"
   }
 }
