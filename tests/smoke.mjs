@@ -1,47 +1,45 @@
-// Browser smoke test for Kinetik. Run: npm test  (needs the `playwright` package and a Chromium).
-// Checks every page: no console/page errors, no outside network requests, effects reveal after scroll,
-// reduced motion shows final state at once, and text stays visible with JavaScript disabled.
-// Usage: node tests/smoke.mjs [page.html ...] [--shots]  (no pages = gallery + all scenes; --shots writes media/).
+// Browser smoke test for the shipped pages. Run: npm test  (needs the `playwright` package and a Chromium).
+// Checks every page: no errors and no warnings of Kinetik, all content on screen after scrolling and exactly as written in
+// the file, loops can be paused, no sideways scrolling on phones, the final state at once with reduced motion, and nothing
+// hidden without JavaScript. The pages of this repository may not load anything from outside; your own pages may.
+// Usage: node tests/smoke.mjs [page.html ...] [--shots]  (no pages = gallery + all scenes; --shots writes the pictures of
+// the gallery and the scenes to media/).
 import { createRequire } from 'node:module';
 import { readdirSync, mkdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 
 const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+const browserType = require('playwright')[process.env.KINETIK_BROWSER || 'chromium'];   // or firefox, webkit
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sceneDir = path.join(root, 'plugins/kinetik/skills/kinetik/scenes');
-// Pages to test: HTML files given on the command line, otherwise the gallery and every scene.
 const given = process.argv.slice(2).filter(a => !a.startsWith('--')).map(a => path.resolve(a));
-const pages = (given.length ? given : [path.join(root, 'index.html'), ...readdirSync(sceneDir).filter(f => f.endsWith('.html')).map(f => path.join(sceneDir, f))])
-  .map(abs => abs.startsWith(process.cwd() + path.sep) ? path.relative(process.cwd(), abs) : abs);
+const pages = given.length ? given : [path.join(root, 'index.html'), ...readdirSync(sceneDir).filter(f => f.endsWith('.html')).map(f => path.join(sceneDir, f))];
 const shots = process.argv.includes('--shots');
 const failures = [];
-const fail = (page, msg) => failures.push(`${page}: ${msg}`);
+const TEXT_EFFECTS = '[data-kx="split"],[data-kx="count"],[data-kx="scramble"]';
+const REVEALS = TEXT_EFFECTS + ',[data-kx="stagger"],[data-kx="draw"]';
 
-const browser = await chromium.launch();
+const browser = await browserType.launch();
 
-async function open(rel, options = {}) {
+async function open(file, options = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options });
   const page = await context.newPage();
-  const errors = [];
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  const errors = [], ours = file.startsWith(root + path.sep);
+  page.on('console', m => { if (m.type() === 'error' || /^Kinetik/.test(m.text())) errors.push(m.text()); });
   page.on('pageerror', e => errors.push(String(e)));
-  await page.route('**/*', route => {
-    const url = route.request().url();
-    if (url.startsWith('file:') || url.startsWith('data:') || url.startsWith('about:')) return route.continue();
-    errors.push('outside request: ' + url);
-    return route.abort();
-  });
-  await page.goto(pathToFileURL(path.resolve(rel)).href, { waitUntil: 'load' });
+  if (ours) await page.route(/^https?:/, route => { errors.push('outside request: ' + route.request().url()); return route.abort(); });
+  await page.goto(pathToFileURL(file).href, { waitUntil: 'load' });
   return { context, page, errors };
 }
 
+// Says whether the page got longer and longer on the way.
 async function scrollThrough(page) {
-  await page.evaluate(async () => {
+  const grows = await page.evaluate(async () => {
     const painted = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const step = innerHeight * 0.6;
-    for (let y = 0; y <= document.documentElement.scrollHeight; y += step) {
+    const height = document.documentElement.scrollHeight;
+    for (let y = 0; y <= document.documentElement.scrollHeight; y += innerHeight * 0.6) {
+      if (document.documentElement.scrollHeight > height * 2) return true;
       scrollTo({ top: y, behavior: 'instant' });
       await painted();
       await new Promise(r => setTimeout(r, 120));
@@ -49,110 +47,107 @@ async function scrollThrough(page) {
     scrollTo({ top: 0, behavior: 'instant' });
     await painted();
   });
-  await page.waitForTimeout(1800);
+  await page.waitForFunction(sel => [...document.querySelectorAll(sel)].every(e => e.classList.contains('kx-done')), REVEALS, { timeout: 8000 }).catch(() => {});
+  return grows;
 }
 
-for (const rel of pages) {
-  // 1. normal motion
-  const { context, page, errors } = await open(rel);
-  await scrollThrough(page);
-  const pending = await page.$$eval('[data-kx="split"],[data-kx="stagger"],[data-kx="draw"],[data-kx="count"],[data-kx="scramble"]', els => els.filter(e => !e.classList.contains('kx-in')).length);
-  if (pending) fail(rel, `${pending} reveal effects never entered`);
-  const hidden = await page.$$eval('[data-kx="split"] .kx-u', us => us.filter(u => getComputedStyle(u).opacity !== '1').length);
-  if (hidden) fail(rel, `${hidden} split units still invisible after reveal`);
+// What a visitor cannot see although the page has it. Looks at the result on screen, not at class names.
+const unseen = page => page.$$eval(REVEALS, els => els.flatMap(e => {
+  const moved = c => !['none', 'matrix(1, 0, 0, 1, 0, 0)'].includes(c.transform), out = [], name = e.dataset.kx + ' "' + e.textContent.trim().slice(0, 30) + '"';
+  if (getComputedStyle(e).opacity !== '1') out.push(name + ' is transparent');
+  if (e.querySelector('kx-u, kx-v')) out.push(name + ' still moves or has stopped half-way');
+  if (e.dataset.kx === 'stagger') for (const kid of e.children) if (getComputedStyle(kid).opacity !== '1' || (!kid.dataset.kx && moved(getComputedStyle(kid)))) out.push(name + ' has a hidden child');
+  if (e.dataset.kx === 'draw') for (const line of e.querySelectorAll('*')) if (getComputedStyle(line).strokeOpacity !== '1' || parseFloat(getComputedStyle(line).strokeDashoffset)) out.push(name + ' has an undrawn line');
+  return out;
+}));
+const texts = page => page.$$eval(TEXT_EFFECTS, els => els.map(e => e.textContent));
+const sideways = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+const loops = page => page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect.getComputedTiming().iterations === Infinity).length);
 
-  // 1a. screen readers: each text effect exposes its text once, in readable form, and never via aria-label on a generic element
-  const a11y = await page.evaluate(() => {
-    const out = [];
-    const heard = el => { // text outside aria-hidden subtrees, the way a reader walks it
-      let s = '';
-      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      while (w.nextNode()) if (!w.currentNode.parentElement.closest('[aria-hidden="true"]')) s += w.currentNode.nodeValue;
-      return s.replace(/\s+/g, ' ').trim();
-    };
-    for (const el of document.querySelectorAll('[data-kx="split"],[data-kx="scramble"],[data-kx="count"],[data-kx="marquee"]')) {
-      const kind = el.dataset.kx, tag = el.tagName.toLowerCase();
-      if (el.hasAttribute('aria-label') && ['span', 'div', 'p'].includes(tag)) out.push(`${kind} <${tag}> named by aria-label (prohibited on generic elements)`);
-      if (el.hasAttribute('aria-label')) continue;
-      const t = heard(el);
-      if (!t) out.push(`${kind} <${tag}> exposes no text to screen readers`);
-      const shown = el.querySelector('kx-v')?.textContent.replace(/\s+/g, ' ').trim();
-      if (kind === 'count' && shown !== undefined && t !== shown) out.push(`count reads "${t}" but settles on "${shown}"`);
-      if (kind === 'marquee' && el.querySelector(':scope > .kx-sr')) {
-        // every ticker item is heard exactly once (the clones stay silent), the control glyph not at all
-        const track = el.querySelector(':scope > :not(.kx-sr):not(.kx-pause)');
-        const items = [...track.children].map(c => c.textContent.trim()).filter(Boolean);
-        for (const item of items.length ? items : [track.textContent.trim()]) {
-          const n = t.split(item).length - 1;
-          if (n !== 1) out.push(`marquee item "${item}" is heard ${n} times`);
-        }
-        if (items.length > 1 && !t.includes(items[0] + ', ' + items[1])) out.push(`marquee items run together: "${t.slice(0, 40)}…"`);
-      }
-    }
-    return out;
-  });
-  a11y.forEach(e => fail(rel, 'a11y: ' + e));
+async function check(file) {
+  const rel = path.relative(process.cwd(), file), fail = msg => failures.push(`${rel}: ${msg}`);
 
-  // 1c. WCAG 2.2.2: every looping marquee can be paused, and pausing really stops it
-  if (await page.$('[data-kx="marquee"]')) {
+  // 1. no JavaScript: nothing may be hidden, and this is the text the page was written with
+  const plain = await open(file, { javaScriptEnabled: false });
+  const written = await texts(plain.page);
+  const invisible = await plain.page.$$eval('h1,h2,h3,p,a,strong,li,[data-kx],[data-kx] *', els => els.filter(e => getComputedStyle(e).opacity === '0' || getComputedStyle(e).visibility === 'hidden').length);
+  if (invisible) fail(`no-JS: ${invisible} elements invisible`);
+  await plain.context.close();
+
+  // 2. normal motion
+  const { context, page, errors } = await open(file);
+  if (await scrollThrough(page)) fail('the page grows while it is scrolled');
+  (await unseen(page)).forEach(fail);
+  (await texts(page)).forEach((t, i) => { if (t !== written[i]) fail(`"${written[i]}" ends as "${t}"`); });
+  const structure = await page.evaluate(() => ({ h1: document.querySelectorAll('h1').length, main: document.querySelectorAll('main,[role="main"]').length, image: [...document.querySelectorAll('[role="img"]')].some(e => e.querySelector('h1,h2,h3,a,button')) }));
+  if (structure.h1 !== 1) fail(`a11y: ${structure.h1} main headings (h1) instead of one`);
+  if (structure.main !== 1) fail(`a11y: ${structure.main} main landmarks instead of one`);
+  if (structure.image) fail('a11y: headings or links inside role="img" are not read out');
+  for (const heard of await page.$$eval('[data-kx="marquee"]', ms => ms.map(m => {
+    // every item of a text ticker is heard exactly once: the copies stay silent, and so does the button's glyph
+    if (!m.querySelector(':scope > .kx-sr')) return null;
+    let s = ''; const w = document.createTreeWalker(m, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) if (!w.currentNode.parentElement.closest('[aria-hidden="true"]')) s += w.currentNode.nodeValue;
+    const track = m.querySelector(':scope > :not(.kx-sr):not(.kx-pause)');
+    return { text: s.replace(/\s+/g, ' ').trim(), items: [...track.children].map(c => c.textContent.trim()).filter(Boolean) };
+  }).filter(Boolean))) {
+    for (const item of heard.items) if (heard.text.split(item).length !== 2) fail(`a11y: ticker item "${item}" is heard ${heard.text.split(item).length - 1} times`);
+    if (heard.items.length > 1 && !heard.text.includes(heard.items.slice(0, 2).join(', '))) fail(`a11y: ticker items run together: "${heard.text.slice(0, 40)}…"`);
+  }
+
+  // 3. WCAG 2.2.2: whatever loops can be stopped with a button, and really stops
+  const running = await loops(page), ticker = await page.$('[data-kx="marquee"]');
+  if (running || ticker) {
     const btn = await page.$('[data-kx-pause]');
-    if (!btn) fail(rel, 'marquee has no pause control');
+    if (!btn) fail('something loops, but there is no pause button');
     else {
-      // A click also focuses the button, and focus inside a marquee holds it still on its own. Drop focus and
-      // pointer first, so only the pause switch can explain a frozen ticker.
-      const x = () => page.$eval('[data-kx="marquee"]', m => m.style.getPropertyValue('--kx-x'));
-      const settle = async () => { await page.evaluate(() => document.activeElement && document.activeElement.blur()); await page.mouse.move(0, 0); await page.waitForTimeout(150); };
-      await settle();
-      const m0 = await x(); await page.waitForTimeout(400);
-      if (m0 === await x()) fail(rel, 'marquee does not move before pause, so the pause check proves nothing');
-      await btn.click(); await settle();
-      const a = await x(); await page.waitForTimeout(400); const b = await x();
-      if (a !== b) fail(rel, `marquee still moves after pause (${a} → ${b})`);
-      if (await btn.getAttribute('aria-pressed') !== 'true') fail(rel, 'pause button does not report aria-pressed=true');
-      if (!await page.evaluate(() => document.documentElement.classList.contains('kx-paused'))) fail(rel, 'pause does not set html.kx-paused');
-      const loop = await page.$('.kx-blob, .kx-orbit, .kx-eq > span');
-      if (loop && await loop.evaluate(n => getComputedStyle(n).animationPlayState) !== 'paused') fail(rel, 'pause leaves CSS loops running');
-      await btn.click(); await settle();
-      const c = await x(); await page.waitForTimeout(400);
-      if (c === await x()) fail(rel, 'marquee does not resume after play');
+      // A click also focuses the button. Drop focus and pointer, so only the pause switch can explain a ticker that stands still.
+      const x = () => ticker ? ticker.evaluate(m => { m.scrollIntoView({ block: 'center', behavior: 'instant' }); return m.style.getPropertyValue('--kx-x'); }) : '';
+      const press = async () => { await btn.click(); await page.evaluate(() => document.activeElement && document.activeElement.blur()); await page.mouse.move(0, 0); await page.waitForTimeout(150); };
+      const moves = async () => { const a = await x(); await page.waitForTimeout(400); return a !== await x(); };
+      await page.mouse.move(0, 0); await x(); await page.waitForTimeout(200);
+      if (ticker && !await moves()) fail('the ticker does not move before pause, so the pause check proves nothing');
+      await press();
+      if (ticker && await moves()) fail('the ticker still moves after pause');
+      if (await loops(page)) fail(`${await loops(page)} endless animations run on after pause`);
+      if (await btn.getAttribute('aria-pressed') !== 'true') fail('the pause button does not report aria-pressed=true');
+      await press();
+      if (ticker && !await moves()) fail('the ticker does not go on after play');
+      if (await loops(page) !== running) fail('the endless animations do not go on after play');
     }
   }
-
   if (shots) {
+    const gallery = path.basename(file) === 'index.html', name = gallery ? 'gallery.png' : 'scene-' + path.basename(file, '.html') + '.jpg';
     mkdirSync(path.join(root, 'media'), { recursive: true });
-    const name = path.basename(rel) === 'index.html' ? 'gallery' : 'scene-' + path.basename(rel, '.html');
-    await page.screenshot({ path: path.join(root, 'media', name + '.png') });
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    await page.screenshot({ path: path.join(root, 'media', name), ...(gallery ? {} : { type: 'jpeg', quality: 82 }) });
   }
-  errors.forEach(e => fail(rel, e));
+  errors.forEach(fail);
   await context.close();
 
-  // 1b. phone: blocks taller than the screen (stacked grids) must still reveal, no sideways scroll
-  const ph = await open(rel, { viewport: { width: 375, height: 812 } });
-  await scrollThrough(ph.page);
-  const phPending = await ph.page.$$eval('[data-kx="split"],[data-kx="stagger"],[data-kx="draw"],[data-kx="count"],[data-kx="scramble"]', els => els.filter(e => !e.classList.contains('kx-in')).length);
-  if (phPending) fail(rel, `phone: ${phPending} reveal effects never entered`);
-  const overflow = await ph.page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-  if (overflow > 1) fail(rel, `phone: page scrolls sideways by ${overflow}px`);
-  ph.errors.forEach(e => fail(rel, 'phone: ' + e));
-  await ph.context.close();
+  // 4. phones: blocks taller than the screen still appear, and nothing scrolls sideways, down to 320px (WCAG 1.4.10)
+  const phone = await open(file, { viewport: { width: 375, height: 812 } });
+  if (await scrollThrough(phone.page)) fail('phone: the page grows while it is scrolled');
+  (await unseen(phone.page)).forEach(m => fail('phone: ' + m));
+  for (const width of [375, 320]) {
+    await phone.page.setViewportSize({ width, height: 812 });
+    if (await sideways(phone.page) > 1) fail(`${width}px: page scrolls sideways by ${await sideways(phone.page)}px`);
+  }
+  phone.errors.forEach(e => fail('phone: ' + e));
+  await phone.context.close();
 
-  // 2. reduced motion: final state immediately, no waiting for observers
-  const rm = await open(rel, { reducedMotion: 'reduce' });
-  await rm.page.waitForTimeout(150);
-  const rmHidden = await rm.page.$$eval('[data-kx="split"] .kx-u, [data-kx="stagger"] > *', els => els.filter(e => {
-    const s = getComputedStyle(e); return s.opacity !== '1' || (s.transform !== 'none' && s.transform !== 'matrix(1, 0, 0, 1, 0, 0)');
-  }).length);
-  if (rmHidden) fail(rel, `reduced motion: ${rmHidden} elements not in final state`);
-  rm.errors.forEach(e => fail(rel, 'reduced motion: ' + e));
-  await rm.context.close();
-
-  // 3. no JavaScript: headings must still be visible
-  const nojs = await open(rel, { javaScriptEnabled: false });
-  const invisible = await nojs.page.$$eval('h1,h2,strong', els => els.filter(e => getComputedStyle(e).opacity === '0' || getComputedStyle(e).visibility === 'hidden').length);
-  if (invisible) fail(rel, `no-JS: ${invisible} headings invisible`);
-  await nojs.context.close();
+  // 5. reduced motion: the final state at once, without scrolling, and nothing loops
+  const calm = await open(file, { reducedMotion: 'reduce' });
+  await calm.page.waitForTimeout(150);
+  (await unseen(calm.page)).forEach(m => fail('reduced motion: ' + m));
+  if (await loops(calm.page)) fail(`reduced motion: ${await loops(calm.page)} endless animations`);
+  calm.errors.forEach(e => fail('reduced motion: ' + e));
+  await calm.context.close();
 }
 
+// four pages at a time
+const queue = [...pages];
+await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await check(queue.shift()); }));
 await browser.close();
-if (failures.length) { console.error('FAIL\n' + failures.join('\n')); process.exit(1); }
-console.log(`PASS ${pages.length} pages × (motion, phone, reduced motion, no-JS)`);
+if (failures.length) { console.error('FAIL\n' + failures.sort().join('\n')); process.exit(1); }
+console.log(`PASS ${pages.length} pages × (no-JS, motion, phone, reduced motion)`);

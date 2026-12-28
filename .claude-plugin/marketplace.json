@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "Kinetik: a dependency-free motion skill for Claude. Scroll reveals, pointer effects, animated backgrounds and ready hero scenes, one data attribute each.",
-    "version": "1.1.0"
+    "version": "1.2.0"
   },
   "plugins": [
     {
       "name": "kinetik",
       "source": "./plugins/kinetik",
       "description": "Adds scroll and pointer motion to HTML pages: split headlines, stagger, scramble, count-up, SVG draw, magnetic buttons, tilt, spotlight, parallax, marquee, progress, six CSS backgrounds and twelve hero scenes.",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "category": "design",
       "keywords": ["motion", "animation", "landing-page", "scroll", "css", "web-design"]
     }
